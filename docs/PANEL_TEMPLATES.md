@@ -88,9 +88,13 @@ Each base template can list states inline or reference a catalogue in its folder
 | `quantum.state`, `quantum.destination` | Drive state (`OFF`, `IDLE`, `ALIGNING`, `TRAVELLING`, `COOLDOWN`) and the destination name |
 | `quantum.spool`, `quantum.calibration` | Percentages while aligning |
 | `quantum.eta`, `quantum.distance` | Time and distance left while travelling |
+| `quantum.start`, `quantum.progress` | Where the jump began, and how far through it the ship is as a percentage. The game sends only the distance left, so progress is measured against the longest distance seen since the drive engaged |
 | `location.path`, `location.name`, `location.jurisdiction`, `location.armistice` | The location from system down to place, its last part, the jurisdiction, and `ARMISTICE` inside an armistice zone |
 | `player.name`, `player.seat`, `player.crewRole`, `player.crimeStat` | Handle, seat, crew role and CrimeStat |
 | `contract.title`, `contract.giver`, `contract.objective`, `contract.progress` | The tracked contract, its current objective and objectives done out of the total |
+| `contract.timeLeft` | Time left on the tracked contract, such as `12m LEFT`. Blank when the contract has no deadline |
+| `player.operatorMode` | What the seat is being used for: `GUNS`, `TURRET`, `MISSILES`, `SCANNING`, `MINING`, `QT NAV`, `REFUEL` or `SALVAGE`. Blank while simply flying |
+| `wallet.balance`, `wallet.earned`, `wallet.spent`, `wallet.rate` | The aUEC balance, what has come in and gone out since the app first saw it, and the net per hour (shown after five minutes). The figures stay on this PC |
 
 A `gauge` can also read `ship.hull`, `ship.shields`, each shield face, `ship.hydrogenFuel`, `ship.quantumFuel`, `ship.boost`, `quantum.spool` and `quantum.calibration`.
 
@@ -121,7 +125,7 @@ These additions let a pack draw a page as an instrument panel: readings joined t
 
 **Pointer scale.** `<scale bind="ship.speed" min="0" max="1300" zoneFrom="1100" zoneTo="1300" x="0" y="0" width="234" height="22" />` draws a ruled line with a pointer where the reading sits between `min` and `max`. The optional zone marks part of the range in the warning colour. Scales read `ship.speed`, `ship.heading`, `ship.altitude`, `ship.radarAltitude`, `ship.verticalSpeed`, `ship.g`, `ship.gPeak`, `player.heartRate`, `player.bodyTemperature`, the `environment.*` numbers, and any percentage.
 
-**Ship and shields side on.** `shipTopView` and `shieldFaces` take `rotate`, in degrees clockwise, so `rotate="90"` points the nose to the right. `<shieldFaces style="ellipse" ... />` stretches the arcs to the element's box instead of a circle. A full face shows no percentage. The arcs use the palette roles `shield` and `track` when the palette has them. `shipTopView` takes a `color`, and `ship.makerCode` reads the maker's short code, such as `RSI`.
+**Ship and shields side on.** `shipTopView` and `shieldFaces` take `rotate`, in degrees clockwise, so `rotate="90"` points the nose to the right. `<shieldFaces style="ellipse" ... />` stretches the arcs to the element's box instead of a circle. A full face shows no percentage. The arcs use the palette roles `shield` and `track` when the palette has them. `shipTopView` takes a `color`, and `ship.makerCode` reads the maker's short code, such as `RSI`. `<shipTopView style="outline" ... />` draws a plain dashed hull shape when the ship has no art, so its place is never empty.
 
 **Buttons.** `pageButton` takes a `color` for the selected page in place of the accent. `<fleetAction bind="fleetlink.ack" label="ACK" ... />` draws the action as a flat accent button with that label.
 

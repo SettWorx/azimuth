@@ -45,7 +45,7 @@ public sealed partial record TelemetrySnapshot
             revision = previous?.ContractRevision;
         }
 
-        return this with
+        return (this with
         {
             Vehicle = message.Vehicle?.State?.Clone(),
             Weapons = message.Weapons?.Clone(),
@@ -54,7 +54,7 @@ public sealed partial record TelemetrySnapshot
             LocationTick = locationTick,
             Contract = contract,
             ContractRevision = revision,
-        };
+        }).WithSessionReadings(message, previous, tick);
     }
 
     // Shield faces as ratios in the order the game sends them. Empty when the ship reports none.
@@ -109,6 +109,7 @@ public sealed partial record TelemetrySnapshot
             "ship.boost" => RatioPercent(instruments?.Boost?.Reserves),
             "quantum.spool" => quantum?.State == QuantumTravelState.Aligning ? RatioPercent(quantum.SpoolRatio) : null,
             "quantum.calibration" => quantum?.State == QuantumTravelState.Aligning ? RatioPercent(quantum.CalibrationRatio) : null,
+            "quantum.progress" => JumpProgress,
             _ => null,
         };
     }
@@ -207,7 +208,7 @@ public sealed partial record TelemetrySnapshot
             "contract.giver" => Contract is { GiverName.Length: > 0 } ? Contract.GiverName : "—",
             "contract.objective" => Contract?.CurrentObjective is { Text.Length: > 0 } objective ? objective.Text : "—",
             "contract.progress" => Contract is { ObjectivesTotal: > 0 } ? $"{Contract.ObjectivesCompleted}/{Contract.ObjectivesTotal}" : "—",
-            _ => "—"
+            _ => SessionValue(binding) ?? "—"
         };
     }
 

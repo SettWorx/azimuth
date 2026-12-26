@@ -70,7 +70,8 @@ public sealed record PanelTemplate(
                         or "level" or "scale" or "crewPins" or "fleetDeck" or "fleetMap"))
                         throw new InvalidDataException($"Unsupported panel element <{type}>.");
                     var style = (string?)element.Attribute("style") ?? string.Empty;
-                    if (style.Length > 0 && !(type == "gauge" && style == "bar") && !(type == "shieldFaces" && style == "ellipse"))
+                    if (style.Length > 0 && !(type == "gauge" && style == "bar") && !(type == "shieldFaces" && style == "ellipse") &&
+                        !(type == "shipTopView" && style == "outline"))
                         throw new InvalidDataException($"<{type}> does not support style '{style}'.");
                     var align = (string?)element.Attribute("align") ?? "left";
                     if (align is not ("left" or "center" or "right"))

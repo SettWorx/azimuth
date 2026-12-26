@@ -111,7 +111,7 @@ public sealed partial class MfdPanelWindow
 
         double art = ring * 0.62;
         var tint = ((SolidColorBrush)BrushFrom(palette.GetValueOrDefault("art", "art"))).Color;
-        var image = new ShipTopView(tint) { Width = art, Height = art, Stretch = Stretch.Uniform, IsHitTestVisible = false };
+        var image = new ShipTopView(tint) { Width = art, Height = art, Stretch = Stretch.Uniform, IsHitTestVisible = false, Outline = true };
         image.SetShip(hull.ShipClass);
         Place(host, image, centreX - art / 2, centreY - art / 2);
 

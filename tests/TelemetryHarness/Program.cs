@@ -84,6 +84,7 @@ if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
         await SelfTest.RunAsync(fixtureClass);
         // Tiles look ships up, so run after the self-test has loaded its catalogue fixture.
         FleetTilesCheck.Run();
+        SessionReadingsCheck.Run();
     }
     finally
     {

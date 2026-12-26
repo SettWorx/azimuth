@@ -10,18 +10,21 @@ using Lamp = FleetLink.Core.Wire.VehicleAnnunciator.Types.AnnunciatorState;
 
 namespace StarCitizenMobiGlass.TelemetryHarness;
 
-// --render <template.xml> <out.png> [scene] [fleet] [page]
+// --render <template.xml> <out.png> [scene] [fleet] [page] [own ship class]
 // Draws one page of a layout to a PNG at its design size, with made-up telemetry and a made-up fleet,
 // so a layout can be looked at without the game or a paired fleet.
 // Scenes: flight, damaged, quantum, spool, foot, eva. Fleets: none, squad, wing, large.
 internal static class PageRender
 {
+    private static string OwnClass = "RSI_Polaris";
+
     public static void Run(string[] args)
     {
         if (args.Length < 3) throw new ArgumentException("Usage: --render <template.xml> <out.png> [scene] [fleet] [page]");
         string template = Path.GetFullPath(args[1]), output = Path.GetFullPath(args[2]);
         string scene = args.Length > 3 ? args[3] : "flight", fleet = args.Length > 4 ? args[4] : "squad";
         string? page = args.Length > 5 ? args[5] : null;
+        if (args.Length > 6) OwnClass = args[6];
         Exception? failure = null;
         var thread = new Thread(() =>
         {
@@ -38,7 +41,13 @@ internal static class PageRender
     private static void Render(string templatePath, string output, string scene, string fleetSize, string? page)
     {
         var template = PanelTemplate.Load(templatePath);
-        var snapshot = TelemetrySnapshot.From(Scene(scene));
+        // Two frames, so readings that build up over time (wallet movement, jump progress) have something to show.
+        var earlier = Scene(scene);
+        earlier.Actor.State.UecBalance -= 48_500;
+        if (earlier.Vehicle?.State?.QuantumTravel is { State: QuantumTravelState.Traveling } jump) jump.RemainingDistanceM = 41.6e9;
+        var spend = Scene(scene);
+        spend.Actor.State.UecBalance += 12_000;
+        var snapshot = TelemetrySnapshot.From(Scene(scene), TelemetrySnapshot.From(spend, TelemetrySnapshot.From(earlier)));
         var context = snapshot.ViewState == "ship" ? $"ship/{snapshot.ShipClass.ToUpperInvariant()}" : snapshot.ViewState;
         var display = new DisplayInfo("render", "", "Landscape", Visibility.Hidden, -template.DesignWidth, 0, template.DesignWidth, template.DesignHeight, false);
         var window = new MfdPanelWindow(template, display, 0, true, page is null ? null : new() { [context] = page });
@@ -90,7 +99,8 @@ internal static class PageRender
             {
                 Locomotion = eva ? ActorLocomotionState.Eva : foot ? ActorLocomotionState.OnFoot : ActorLocomotionState.Seated,
                 CrewRole = foot ? ActorCrewRole.Unspecified : ActorCrewRole.Pilot,
-                SeatName = foot ? "" : "Pilot Seat", PlayerName = Viewer, CrimeStat = 0,
+                SeatName = foot ? "" : "Pilot Seat", PlayerName = Viewer, CrimeStat = damaged ? 2u : 0u, UecBalance = 5_389_581,
+                OperatorMode = damaged ? ActorOperatorMode.Combat : ActorOperatorMode.Flight,
                 Location = new ActorLocation
                 {
                     Hierarchy = { Yela.Select(name => new LocationName { DisplayName = name }) },
@@ -103,6 +113,7 @@ internal static class PageRender
                     {
                         ContractId = "c1", Title = "Medical pickup at Benson", GiverName = "Crusader Security",
                         CurrentObjective = new ContractObjective { Text = "Bring the casualty to the landing pad" }, ObjectivesCompleted = 2, ObjectivesTotal = 4,
+                        EndsAtUnixMs = DateTimeOffset.UtcNow.AddMinutes(12.5).ToUnixTimeMilliseconds(),
                     },
                 },
             },
@@ -129,7 +140,7 @@ internal static class PageRender
         shields.Faces.Add(damaged ? [0.12f, 0.03f, 0.18f, 0.55f] : new[] { 1.0f, 0.88f, 0.31f, 0.64f });
         var vehicle = new VehicleState
         {
-            Name = "RSI_Polaris_930568944773", ClassName = "RSI_Polaris", Manufacturer = "Roberts Space Industries",
+            Name = OwnClass + "_930568944773", ClassName = OwnClass, Manufacturer = OwnClass == "RSI_Polaris" ? "Roberts Space Industries" : "",
             Type = VehicleType.Spaceship, LightsEnabled = true, Health = damaged ? 0.27f : 0.94f,
             Doors = new VehicleDoorState { OpenState = VehicleDoorState.Types.DoorOpenState.Closed, LockState = VehicleDoorState.Types.DoorLockState.Locked },
             Annunciators = new VehicleAnnunciator
@@ -191,9 +202,9 @@ internal static class PageRender
 
     private static readonly string[] Hulls =
     [
-        "ANVL_Paladin", "DRAK_Cutlass_Red", "RSI_Constellation_Andromeda", "AEGS_Gladius", "ANVL_Asgard", "DRAK_Ironclad_Assault",
+        "ANVL_Paladin", "RSI_Perseus", "DRAK_Cutlass_Red", "RSI_Constellation_Andromeda", "AEGS_Gladius", "ANVL_Asgard", "DRAK_Ironclad_Assault",
         "MISC_Starfarer", "ANVL_Hornet_F7CM_Mk2", "DRAK_Vulture", "AEGS_Avenger_Titan", "ANVL_Terrapin_Medic", "RSI_Salvation",
-        "ANVL_Liberator", "DRAK_Clipper", "MISC_Prospector", "ARGO_MOLE", "CNOU_Mustang_Alpha", "AEGS_Reclaimer",
+        "ANVL_Liberator", "DRAK_Clipper", "MISC_Prospector", "ARGO_MOLE", "CNOU_Mustang_Alpha", "VNCL_Cleaver", "AEGS_Reclaimer",
     ];
 
     private static readonly string[] Names =
@@ -229,18 +240,18 @@ internal static class PageRender
                 Role = role, HullId = hull, Locomotion = role == "passenger" ? "on_foot" : "seated", Place = place, Status = status,
             };
 
-        var mine = new FleetMemberTelemetry(Viewer, viewerAboard ? "RSI_Polaris" : null, viewerAboard ? 218 : null, viewerAboard ? 48 : null, 0.88)
+        var mine = new FleetMemberTelemetry(Viewer, viewerAboard ? OwnClass : null, viewerAboard ? 218 : null, viewerAboard ? 48 : null, 0.88)
         {
             Role = viewerAboard ? "pilot" : null, HullId = viewerAboard ? "h0" : null, Locomotion = scene == "eva" ? "eva" : viewerAboard ? "seated" : "on_foot",
             Place = viewerAboard || scene == "eva" ? Yela : [.. Yela, "Benson Mining Outpost"],
             Hull = viewerAboard ? 0.94 : null, Shields = viewerAboard ? 0.71 : null, ShieldFaces = viewerAboard ? [1.0, 0.64, 0.88, 0.31] : null,
         };
         rows.Add(mine);
-        rows.Add(Aboard(Name(), "h0", "RSI_Polaris", viewerAboard ? "gunner" : "pilot", Yela) with
+        rows.Add(Aboard(Name(), "h0", OwnClass, viewerAboard ? "gunner" : "pilot", Yela) with
         {
             Hull = viewerAboard ? null : 0.94, ShieldFaces = viewerAboard ? null : [1.0, 0.64, 0.88, 0.31],
         });
-        rows.Add(Aboard(Name(), "h0", "RSI_Polaris", "passenger", Yela, 0.52));
+        rows.Add(Aboard(Name(), "h0", OwnClass, "passenger", Yela, 0.52));
 
         for (int index = 1; index < hulls; index++)
         {

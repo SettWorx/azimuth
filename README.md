@@ -81,6 +81,8 @@ Open `Assets/Ships/ships.json` beside the executable. Add an entry keyed by the 
 }
 ```
 
+To keep additions through an update, put them in a `Ships` folder beside your settings instead (`%LOCALAPPDATA%\StarCitizenMobiGlass\Ships`), with its own `ships.json` and PNGs. What an entry there states replaces the built-in value for that class, and anything it leaves out is kept. A class the catalogue has not met is drawn as its base hull, so `DRAK_Cutlass_Black_PU_AI` uses the Cutlass Black entry.
+
 Restart the app to load your changes. Only the display name is required. Shield types are `bubble`, `quadrant`, and `unknown` (the default). XML panels can read the type through `ship.shieldLayout` and total charge through `ship.shields`. Unlisted ships use their telemetry names. Older per-ship JSON files still load; the central entry takes precedence for a matching class. Back up your edited catalog when upgrading.
 
 ## Licence

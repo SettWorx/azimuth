@@ -518,7 +518,7 @@ public sealed partial class MfdPanelWindow : Window
         }
         if (item.Type == "shipTopView")
         {
-            var view = new ShipTopView(((SolidColorBrush)BrushFrom(item.Color == "text" ? "art" : item.Color)).Color) { Stretch = Stretch.Uniform };
+            var view = new ShipTopView(((SolidColorBrush)BrushFrom(item.Color == "text" ? "art" : item.Color)).Color) { Stretch = Stretch.Uniform, Outline = item.Style == "outline" };
             view.SetShip(_snapshot?.ShipClass);
             _shipViews.Add(view);
             if (item.Rotate == 0)
