@@ -435,7 +435,7 @@ public sealed partial class MfdPanelWindow : Window
                     Content = item.Label.Length > 0 ? item.Label : target.Title, Tag = target,
                     Width = item.Width, Height = item.Height, FontSize = item.FontSize, FontWeight = FontWeights.SemiBold,
                     Background = BrushFrom(active ? "accent" : "surface"), Foreground = BrushFrom(active ? "onAccent" : "text"),
-                    BorderThickness = new Thickness(0)
+                    BorderThickness = new Thickness(0), Template = FlatButton
                 };
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
                 button.Click += (_, _) => SelectPage(target);
@@ -662,6 +662,23 @@ public sealed partial class MfdPanelWindow : Window
             }
             text.Inlines.Add(run);
         }
+    }
+
+    // The stock button turns pale blue under the pointer and stays that way after a touch,
+    // which hides the label on a touch display. A page button keeps its own colours.
+    private static readonly ControlTemplate FlatButton = MakeFlatButton();
+
+    private static ControlTemplate MakeFlatButton()
+    {
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
+        var content = new FrameworkElementFactory(typeof(ContentPresenter));
+        content.SetValue(HorizontalAlignmentProperty, System.Windows.HorizontalAlignment.Center);
+        content.SetValue(VerticalAlignmentProperty, System.Windows.VerticalAlignment.Center);
+        border.AppendChild(content);
+        var template = new ControlTemplate(typeof(System.Windows.Controls.Button)) { VisualTree = border };
+        template.Seal();
+        return template;
     }
 
     // A lamp is dim when its reading is off or unavailable, amber for a minor warning and red for a major one.
