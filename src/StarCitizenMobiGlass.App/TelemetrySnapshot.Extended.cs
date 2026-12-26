@@ -57,6 +57,9 @@ public sealed partial record TelemetrySnapshot
         };
     }
 
+    // Shield faces as ratios in the order the game sends them. Empty when the ship reports none.
+    internal IReadOnlyList<float> ShieldFaceLevels => Vehicle?.Shields?.Faces is { Count: > 0 } faces ? faces.ToArray() : [];
+
     // The game orders shield faces front, back, left, right. One value is a bubble and two are front and back.
     private float? ShieldFace(int index)
     {

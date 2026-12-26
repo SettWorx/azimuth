@@ -63,6 +63,7 @@ if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
     await ParityScenarioCheck.RunAsync();
     ExtendedReadingsCheck.Run();
     LayoutElementsCheck.Run();
+    ShieldFacesCheck.Run();
     string fixtureClass = $"Harness_{Guid.NewGuid():N}";
     string fixture = Path.Combine(ShipCatalog.DirectoryPath, "ships.json");
     var original = File.ReadAllBytes(fixture);

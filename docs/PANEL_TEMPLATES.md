@@ -103,6 +103,9 @@ The bundled manufacturer colours come from `Templates/palettes.xml`. To distribu
 ## Fleet member tiles
 
 `<fleetTiles x="1880" y="120" width="640" height="560" fontSize="22" columns="2" />` draws one tile per member of the joined fleet: name, condition or role, ship and speed, with bars for health, hull and shields. Bars turn amber and then red as a reading falls, and a downed or dead member's tile is outlined. `bind` chooses the list: `fleetlink.members` for everyone (the default), `fleetlink.telemetry` for your squad without VIPs, or `fleetlink.vipTelemetry` for VIPs. Everything is sized from `fontSize`, so the same element suits a small MFD and a large touch display. When the members do not fit, **Previous** and **Next** buttons page through them. The element can sit on any page, including ship and on-foot pages.
+## Shield faces
+
+`<shieldFaces x="250" y="120" width="420" height="420" fontSize="26" />` draws each shield face as its own arc round the ship, with the front at the top. A bubble shield is one full ring, a two-face shield is a front and a rear arc, and a four-face shield has front, right, rear and left arcs. An arc shrinks towards its centre as the face drains, turns amber under 50% and red under 20%, and a spent face leaves a faint red track. Each face's percentage is written outside its arc. Set `fontSize="0"` to hide the percentages. Nothing is drawn while the ship reports no faces. Place a `shipTopView` inside it. `shieldRing` is unchanged and still shows the total charge.
 
 ## Suit wireframe
 

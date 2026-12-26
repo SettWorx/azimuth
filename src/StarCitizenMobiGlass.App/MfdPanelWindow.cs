@@ -367,6 +367,7 @@ public sealed partial class MfdPanelWindow : Window
         _fleetButtons.Clear();
         _shipViews.Clear();
         _shieldRings.Clear();
+        _shieldFaceRings.Clear();
         _vitalGauges.Clear();
         _tonedText.Clear();
         _lamps.Clear();
@@ -476,6 +477,11 @@ public sealed partial class MfdPanelWindow : Window
                 Canvas.SetLeft(diagram, item.X);
                 Canvas.SetTop(diagram, item.Y);
                 _canvas.Children.Add(diagram);
+                continue;
+            }
+            if (item.Type == "shieldFaces")
+            {
+                AddShieldFaces(item);
                 continue;
             }
             if (item.Type == "shieldRing")
@@ -696,6 +702,7 @@ public sealed partial class MfdPanelWindow : Window
     private void UpdateBindings()
     {
         foreach (var ring in _shieldRings) UpdateShieldRing(ring);
+        RefreshShieldFaces();
         foreach (var (gauge, item) in _vitalGauges)
         {
             var percent = _snapshot?.VitalPercent(item.Binding);
