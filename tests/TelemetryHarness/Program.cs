@@ -58,12 +58,19 @@ if (args.Contains("--probe-simulator", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+if (args.Length >= 3 && args[0] == "--render")
+{
+    PageRender.Run(args);
+    return;
+}
+
 if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
 {
     await ParityScenarioCheck.RunAsync();
     ExtendedReadingsCheck.Run();
     LayoutElementsCheck.Run();
     ShieldFacesCheck.Run();
+    DraftingElementsCheck.Run();
     string fixtureClass = $"Harness_{Guid.NewGuid():N}";
     string fixture = Path.Combine(ShipCatalog.DirectoryPath, "ships.json");
     var original = File.ReadAllBytes(fixture);

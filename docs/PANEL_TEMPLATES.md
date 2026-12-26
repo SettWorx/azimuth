@@ -107,6 +107,41 @@ The bundled manufacturer colours come from `Templates/palettes.xml`. To distribu
 
 `<shieldFaces x="250" y="120" width="420" height="420" fontSize="26" />` draws each shield face as its own arc round the ship, with the front at the top. A bubble shield is one full ring, a two-face shield is a front and a rear arc, and a four-face shield has front, right, rear and left arcs. An arc shrinks towards its centre as the face drains, turns amber under 50% and red under 20%, and a spent face leaves a faint red track. Each face's percentage is written outside its arc. Set `fontSize="0"` to hide the percentages. Nothing is drawn while the ship reports no faces. Place a `shipTopView` inside it. `shieldRing` is unchanged and still shows the total charge.
 
+## Instrument-style layouts
+
+These additions let a pack draw a page as an instrument panel: readings joined to a ship drawing by lines, pointers on scales, and the fleet as hulls. A layout that uses none of them renders as before.
+
+**Typeface.** `<panel font="Chivo Mono">` names the typeface for the whole layout. Font files (`.ttf` or `.otf`) in a `Fonts` folder beside the template are used first, then an installed font of that name, then Consolas. Check the font's licence allows you to ship it.
+
+**Text.** `format` builds a line from several readings: `format="DECOY {weapons.decoys} · NOISE {weapons.noise}"`. `{binding}` gives the reading as the app words it, and `{binding|0.0}` gives the bare number in that .NET number format (percentages as 0 to 100). Parts are separated with ` · `, and a part whose reading is empty is left out. `caps="true"` writes the text in capitals, and `align="right"` or `align="center"` aligns it within its `width`. With `format`, `bind` only chooses the reading that `warnBelow` and `badBelow` colour the text by.
+
+**Show when.** Any element takes `when="quantum.state=TRAVELLING"` and is shown only while that reading has that text. `!=` shows it the rest of the time, and `|` separates several values: `when="quantum.state!=TRAVELLING|ALIGNING"`. `fleetlink.joined` reads `YES` or `NO`, and `fleetlink.orderPending` reads `YES` while an order waits for acknowledgement.
+
+**Lines and bars.** `<rule dash="true" />` is a dashed line, or a dashed outline when it is more than a few pixels each way. `radius` rounds a filled rule, so equal `width`, `height` and twice the `radius` make a dot. `<level bind="ship.hull" x="0" y="0" width="190" height="6" warnBelow="60" badBelow="30" />` is the bar of a bar gauge on its own, for layouts that place the label and number themselves. Its track uses the palette role `track` when the palette has one.
+
+**Pointer scale.** `<scale bind="ship.speed" min="0" max="1300" zoneFrom="1100" zoneTo="1300" x="0" y="0" width="234" height="22" />` draws a ruled line with a pointer where the reading sits between `min` and `max`. The optional zone marks part of the range in the warning colour. Scales read `ship.speed`, `ship.heading`, `ship.altitude`, `ship.radarAltitude`, `ship.verticalSpeed`, `ship.g`, `ship.gPeak`, `player.heartRate`, `player.bodyTemperature`, the `environment.*` numbers, and any percentage.
+
+**Ship and shields side on.** `shipTopView` and `shieldFaces` take `rotate`, in degrees clockwise, so `rotate="90"` points the nose to the right. `<shieldFaces style="ellipse" ... />` stretches the arcs to the element's box instead of a circle. A full face shows no percentage. The arcs use the palette roles `shield` and `track` when the palette has them. `shipTopView` takes a `color`, and `ship.makerCode` reads the maker's short code, such as `RSI`.
+
+**Buttons.** `pageButton` takes a `color` for the selected page in place of the accent. `<fleetAction bind="fleetlink.ack" label="ACK" ... />` draws the action as a flat accent button with that label.
+
+**Crew pins.** `<crewPins x="760" y="296" width="540" height="110" fontSize="20" align="center" />` shows you and everyone the fleet reports aboard your hull as pins: a dot, a name, health and role. Someone hurt is amber and someone down is red.
+
+**Fleet deck.** `<fleetDeck x="422" y="100" width="2118" height="536" fontSize="22" own="first" />` draws the joined fleet as hulls seen from above, each inside its shield arcs with its crew pinned to it, its maker, its name, where it is and its hull level. Hulls that most need a look come first. People aboard nothing sit in an **OFF SHIP** strip underneath. The rings shrink and wrap onto more rows as the fleet grows. `own` is `include`, `exclude` (leave your own hull out, for a page that already draws it) or `first`. With `limit="8"` at most eight tiles are drawn and the last stands for the remaining hulls; with `page="deck"` that tile opens the named page. A hull's badge and tint come from the palette for its maker, using the roles `maker` and `art`.
+
+**Fleet map.** `<fleetMap src="map.json" x="422" y="96" width="2118" height="544" fontSize="18" />` draws where the fleet is as up to three round plates: the system, the planet you are at with its moons and stations, and the body you are on. The place enlarged on the next plate is ringed and lettered. Each occupied place has a tag beside its plate listing the hulls there and the people off ship, a jump is a marker on a straight track, and people with no known position sit in an **UNKNOWN / DEADSPACE** strip. Without your own position the plates follow the busiest place. `src` names a JSON file beside the template:
+
+```json
+{ "places": [{ "name": "Yela", "system": "Stanton", "kind": "moon", "parent": "Crusader", "x": -19022916000, "y": -2613996000, "r": 313000 }],
+  "belts": [{ "name": "Yela ring", "system": "Stanton", "parent": "Yela", "inner": 482000, "outer": 782000 }] }
+```
+
+Positions are metres from the system's star, `r` is a body's radius, and `parent` names the planet or moon a place is on or round (leave it out for places round the star). `kind` is `star`, `planet`, `moon`, `city`, `station`, `gateway`, `lpoint`, `outpost`, `cluster`, `array` or `poi`. Names must match the place names the fleet reports.
+
+The deck, the map and the crew pins need a FleetLink plugin that reports each member's hull, shield faces, place and jump.
+
+**Look at a page without the game.** `TelemetryHarness --render <template.xml> <out.png> [scene] [fleet] [page]` draws one page to a PNG at its design size with made-up telemetry and a made-up fleet. Scenes are `flight`, `damaged`, `quantum`, `spool`, `foot` and `eva`; fleets are `none`, `squad`, `wing` and `large`.
+
 ## Suit wireframe
 
 Place `<suitWireframe x="274" y="166" width="220" height="454" color="#FF6599A6" />` on a page to draw the front of the suit at that position and size. It scales uniformly and uses a single neutral colour. Pair it with `player.health` for live overall health. The diagram does not indicate individual injuries.

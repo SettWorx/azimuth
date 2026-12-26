@@ -69,6 +69,29 @@ public sealed partial record TelemetrySnapshot
         return index < faces.Count ? RatioPercent(faces[index]) : null;
     }
 
+    // The bare number behind a reading, for pointer scales and number formats. Percentages come back as 0 to 100.
+    internal double? Number(string binding)
+    {
+        var instruments = Vehicle?.Flight?.Instruments;
+        return binding switch
+        {
+            "ship.speed" => Finite(instruments?.Speed),
+            "ship.heading" => instruments?.HasHeading == true ? Finite(instruments.Heading) : null,
+            "ship.altitude" => instruments?.HasAltitude == true ? Finite(instruments.Altitude) : null,
+            "ship.radarAltitude" => instruments?.HasRadarAltitude == true ? Finite(instruments.RadarAltitude) : null,
+            "ship.verticalSpeed" => instruments?.HasVerticalSpeedIndicator == true ? Finite(instruments.VerticalSpeedIndicator) : null,
+            "ship.g" => Finite(instruments?.GMeter?.Current),
+            "ship.gPeak" => Finite(instruments?.GMeter?.Max),
+            "player.heartRate" => HeartRateBpm,
+            "player.bodyTemperature" => BodyTemperatureC,
+            "environment.externalTemperature" => ExternalTemperatureC,
+            "environment.pressure" => Pressure,
+            "environment.gravity" => Gravity,
+            "environment.radiation" => AmbientRadiationRate,
+            _ => VitalPercent(binding),
+        };
+    }
+
     private float? ExtendedPercent(string binding)
     {
         var instruments = Vehicle?.Flight?.Instruments;
@@ -103,6 +126,8 @@ public sealed partial record TelemetrySnapshot
         return binding switch
         {
             "ship.maker" => vehicle is { Manufacturer.Length: > 0 } ? vehicle.Manufacturer : "—",
+            // The maker's short code as the game writes it at the front of a class name, such as RSI or ANVL.
+            "ship.makerCode" => vehicle?.ClassName is { } made && made.IndexOf('_') is >= 2 and <= 5 and var cut ? made[..cut].ToUpperInvariant() : "—",
             "ship.type" => vehicle is null || vehicle.Type == VehicleType.Unspecified ? "—" : vehicle.Type.ToString().ToUpperInvariant(),
             "ship.landed" => flight?.State is { } state ? state.IsLanded ? "LANDED" : "FLYING" : "—",
             "ship.vtol" => flight?.State?.HasVtol == true ? flight.State.Vtol.ToString().ToUpperInvariant() : "—",

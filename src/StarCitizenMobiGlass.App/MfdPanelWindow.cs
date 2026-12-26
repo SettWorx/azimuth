@@ -372,226 +372,254 @@ public sealed partial class MfdPanelWindow : Window
         _tonedText.Clear();
         _lamps.Clear();
         _fleetTiles.Clear();
+        ClearDrafting();
         if (_state is null || _page is null) return;
 
         foreach (var item in _page.Elements)
         {
-            if (item.Type == "fleetAction" && item.Binding == "fleetlink.actions")
-            {
-                if (JoinFleet is not null && _fleets.Count > 0)
-                {
-                    var buttons = new StackPanel();
-                    for (var row = 1; row <= _fleets.Count; row++)
-                    {
-                        if (GetFleetAction($"fleetlink.join.{row}") is not { } action) continue;
-                        var button = new System.Windows.Controls.Button
-                        {
-                            Content = action.Label, MinHeight = 40, FontSize = item.FontSize,
-                            Margin = new Thickness(0, 0, 0, 6),
-                            Background = BrushFrom("surface"), Foreground = BrushFrom("text")
-                        };
-                        string fleetId = _fleets[row - 1].Id;
-                        _fleetButtons.Add(fleetId, button);
-                        button.Click += async (_, _) =>
-                        {
-                            SelectFleet(fleetId);
-                            await action.Execute();
-                        };
-                        buttons.Children.Add(button);
-                    }
-                    if (!_fleets.Any(fleet => fleet.Id == _selectedFleetId && fleet.Membership == "none"))
-                        _selectedFleetId = _fleets.FirstOrDefault(fleet => fleet.Membership == "none")?.Id;
-                    SelectFleet(_selectedFleetId);
-                    var list = new ScrollViewer { Content = buttons, Width = item.Width, Height = item.Height };
-                    Canvas.SetLeft(list, item.X);
-                    Canvas.SetTop(list, item.Y);
-                    _canvas.Children.Add(list);
-                }
-                continue;
-            }
+            int first = _canvas.Children.Count;
+            RenderElement(item);
+            TrackCondition(item, first);
+        }
+    }
 
-            if (item.Type == "fleetAction")
+    private void RenderElement(PanelElement item)
+    {
+        if (_state is null || _page is null || RenderDraftingElement(item)) return;
+        if (item.Type == "fleetAction" && item.Binding == "fleetlink.actions")
+        {
+            if (JoinFleet is not null && _fleets.Count > 0)
             {
-                if (GetFleetAction(item.Binding) is { } action)
+                var buttons = new StackPanel();
+                for (var row = 1; row <= _fleets.Count; row++)
                 {
+                    if (GetFleetAction($"fleetlink.join.{row}") is not { } action) return;
                     var button = new System.Windows.Controls.Button
                     {
-                        Content = action.Label, Width = item.Width, Height = item.Height,
-                        FontSize = item.FontSize, Background = BrushFrom("surface"), Foreground = BrushFrom("text")
+                        Content = action.Label, MinHeight = 40, FontSize = item.FontSize,
+                        Margin = new Thickness(0, 0, 0, 6),
+                        Background = BrushFrom("surface"), Foreground = BrushFrom("text")
                     };
-                    button.Click += async (_, _) => await action.Execute();
-                    Canvas.SetLeft(button, item.X);
-                    Canvas.SetTop(button, item.Y);
-                    _canvas.Children.Add(button);
+                    string fleetId = _fleets[row - 1].Id;
+                    _fleetButtons.Add(fleetId, button);
+                    button.Click += async (_, _) =>
+                    {
+                        SelectFleet(fleetId);
+                        await action.Execute();
+                    };
+                    buttons.Children.Add(button);
                 }
-                continue;
+                if (!_fleets.Any(fleet => fleet.Id == _selectedFleetId && fleet.Membership == "none"))
+                    _selectedFleetId = _fleets.FirstOrDefault(fleet => fleet.Membership == "none")?.Id;
+                SelectFleet(_selectedFleetId);
+                var list = new ScrollViewer { Content = buttons, Width = item.Width, Height = item.Height };
+                Canvas.SetLeft(list, item.X);
+                Canvas.SetTop(list, item.Y);
+                _canvas.Children.Add(list);
             }
-            if (item.Type == "pageButton")
+            return;
+        }
+
+        if (item.Type == "fleetAction")
+        {
+            if (GetFleetAction(item.Binding) is { } action)
             {
-                var target = _state.Pages.First(page => page.Id == item.Page);
-                bool active = target == _page;
                 var button = new System.Windows.Controls.Button
                 {
-                    Content = item.Label.Length > 0 ? item.Label : target.Title, Tag = target,
-                    Width = item.Width, Height = item.Height, FontSize = item.FontSize, FontWeight = FontWeights.SemiBold,
-                    Background = BrushFrom(active ? "accent" : "surface"), Foreground = BrushFrom(active ? "onAccent" : "text"),
-                    BorderThickness = new Thickness(0), Template = FlatButton
+                    Content = action.Label, Width = item.Width, Height = item.Height,
+                    FontSize = item.FontSize, Background = BrushFrom("surface"), Foreground = BrushFrom("text")
                 };
-                System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
-                button.Click += (_, _) => SelectPage(target);
+                if (item.Label.Length > 0)
+                {
+                    // A layout that names the button gets a flat one in the accent colour.
+                    button.Content = item.Label;
+                    button.Template = FlatButton;
+                    button.FontFamily = _template.Font;
+                    button.FontWeight = FontWeights.Bold;
+                    button.Background = BrushFrom("accent");
+                    button.Foreground = BrushFrom("onAccent");
+                    System.Windows.Automation.AutomationProperties.SetName(button, action.Label);
+                }
+                button.Click += async (_, _) => await action.Execute();
                 Canvas.SetLeft(button, item.X);
                 Canvas.SetTop(button, item.Y);
                 _canvas.Children.Add(button);
-                continue;
             }
-            if (item.Type == "lamp")
+            return;
+        }
+        if (item.Type == "pageButton")
+        {
+            var target = _state.Pages.First(page => page.Id == item.Page);
+            bool active = target == _page;
+            var button = new System.Windows.Controls.Button
             {
-                var caption = MakeText(item.Label.Length > 0 ? item.Label : item.Value, item.FontSize, item.Color, item.Bold);
-                caption.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-                caption.VerticalAlignment = System.Windows.VerticalAlignment.Center;
-                var cell = new Border { Width = item.Width, Height = item.Height, Child = caption, IsHitTestVisible = false };
-                Canvas.SetLeft(cell, item.X);
-                Canvas.SetTop(cell, item.Y);
-                _canvas.Children.Add(cell);
-                _lamps.Add((cell, caption, item));
-                UpdateLamp(cell, caption, item);
-                continue;
-            }
-            if (item.Type == "fleetTiles")
+                Content = item.Label.Length > 0 ? item.Label : target.Title, Tag = target,
+                Width = item.Width, Height = item.Height, FontSize = item.FontSize, FontWeight = FontWeights.SemiBold,
+                // A colour on the button is the colour of the selected page. Without one it is the accent.
+                Background = BrushFrom(active ? item.Color == "text" ? "accent" : item.Color : "surface"), Foreground = BrushFrom(active ? "onAccent" : "text"),
+                BorderThickness = new Thickness(0), Template = FlatButton, FontFamily = _template.Font
+            };
+            System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
+            button.Click += (_, _) => SelectPage(target);
+            Canvas.SetLeft(button, item.X);
+            Canvas.SetTop(button, item.Y);
+            _canvas.Children.Add(button);
+            return;
+        }
+        if (item.Type == "lamp")
+        {
+            var caption = MakeText(item.Label.Length > 0 ? item.Label : item.Value, item.FontSize, item.Color, item.Bold);
+            caption.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+            caption.VerticalAlignment = System.Windows.VerticalAlignment.Center;
+            var cell = new Border { Width = item.Width, Height = item.Height, Child = caption, IsHitTestVisible = false };
+            Canvas.SetLeft(cell, item.X);
+            Canvas.SetTop(cell, item.Y);
+            _canvas.Children.Add(cell);
+            _lamps.Add((cell, caption, item));
+            UpdateLamp(cell, caption, item);
+            return;
+        }
+        if (item.Type == "fleetTiles")
+        {
+            AddFleetTiles(item);
+            return;
+        }
+        if (item.Type == "suitWireframe")
+        {
+            var diagram = new System.Windows.Shapes.Path
             {
-                AddFleetTiles(item);
-                continue;
-            }
-            if (item.Type == "suitWireframe")
+                Data = SuitWireframe.Outline,
+                Stretch = Stretch.Uniform,
+                Width = item.Width,
+                Height = item.Height,
+                Stroke = BrushFrom(item.Color),
+                StrokeThickness = 2,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(diagram, item.X);
+            Canvas.SetTop(diagram, item.Y);
+            _canvas.Children.Add(diagram);
+            return;
+        }
+        if (item.Type == "shieldFaces")
+        {
+            AddShieldFaces(item);
+            return;
+        }
+        if (item.Type == "shieldRing")
+        {
+            var ring = new ShieldRing(BrushFrom("accent"), BrushFrom("line"), item.AnimateMs) { Width = item.Width, Height = item.Height };
+            Canvas.SetLeft(ring, item.X);
+            Canvas.SetTop(ring, item.Y);
+            UpdateShieldRing(ring);
+            _canvas.Children.Add(ring);
+            _shieldRings.Add(ring);
+            return;
+        }
+        if (item.Type == "shipTopView")
+        {
+            var view = new ShipTopView(((SolidColorBrush)BrushFrom(item.Color == "text" ? "art" : item.Color)).Color) { Stretch = Stretch.Uniform };
+            view.SetShip(_snapshot?.ShipClass);
+            _shipViews.Add(view);
+            if (item.Rotate == 0)
             {
-                var diagram = new System.Windows.Shapes.Path
-                {
-                    Data = SuitWireframe.Outline,
-                    Stretch = Stretch.Uniform,
-                    Width = item.Width,
-                    Height = item.Height,
-                    Stroke = BrushFrom(item.Color),
-                    StrokeThickness = 2,
-                    IsHitTestVisible = false
-                };
-                Canvas.SetLeft(diagram, item.X);
-                Canvas.SetTop(diagram, item.Y);
-                _canvas.Children.Add(diagram);
-                continue;
-            }
-            if (item.Type == "shieldFaces")
-            {
-                AddShieldFaces(item);
-                continue;
-            }
-            if (item.Type == "shieldRing")
-            {
-                var ring = new ShieldRing(BrushFrom("accent"), BrushFrom("line"), item.AnimateMs) { Width = item.Width, Height = item.Height };
-                Canvas.SetLeft(ring, item.X);
-                Canvas.SetTop(ring, item.Y);
-                UpdateShieldRing(ring);
-                _canvas.Children.Add(ring);
-                _shieldRings.Add(ring);
-                continue;
-            }
-            if (item.Type == "shipTopView")
-            {
-                var view = new ShipTopView(((SolidColorBrush)BrushFrom("art")).Color) { Width = item.Width, Height = item.Height, Stretch = Stretch.Uniform };
+                view.Width = item.Width;
+                view.Height = item.Height;
                 Canvas.SetLeft(view, item.X);
                 Canvas.SetTop(view, item.Y);
-                view.SetShip(_snapshot?.ShipClass);
-                _shipViews.Add(view);
                 _canvas.Children.Add(view);
-                continue;
+                return;
             }
-
-            if (item.Type == "rule")
-            {
-                var rule = new Border
-                {
-                    Width = item.Width,
-                    Height = Math.Max(1, item.Height),
-                    Background = BrushFrom(item.Color)
-                };
-                Canvas.SetLeft(rule, item.X);
-                Canvas.SetTop(rule, item.Y);
-                _canvas.Children.Add(rule);
-                continue;
-            }
-
-            if (item.Type is "metric" or "gauge")
-            {
-                var label = MakeText(item.Label, item.LabelSize, "muted", true);
-                var value = MakeText(Resolve(item.Binding, item.Value), item.FontSize, item.Tone(_snapshot?.VitalPercent(item.Binding)), item.Bold);
-                value.Tag = item.Tone(_snapshot?.VitalPercent(item.Binding));
-                if (item.WarnBelow.HasValue || item.BadBelow.HasValue) _tonedText.Add((value, item));
-                Canvas.SetLeft(label, item.X);
-                Canvas.SetTop(label, item.Y);
-                Canvas.SetLeft(value, item.X);
-                Canvas.SetTop(value, item.Y + 26);
-                _canvas.Children.Add(label);
-                _canvas.Children.Add(value);
-                Bind(value, item.Binding);
-                if (item.Type == "gauge" && item.Style == "bar")
-                {
-                    // Label on the left, reading on the right, and the bar beneath them.
-                    double width = item.Width > 0 ? item.Width : 132, row = Math.Max(item.LabelSize, item.FontSize) * 1.25;
-                    label.Width = value.Width = width;
-                    value.TextAlignment = TextAlignment.Right;
-                    Canvas.SetTop(label, item.Y + row - item.LabelSize * 1.25);
-                    Canvas.SetTop(value, item.Y + row - item.FontSize * 1.25);
-                    var bar = new VitalGauge(BrushFrom(item.Tone(_snapshot?.VitalPercent(item.Binding))), BrushFrom("line"), item.AnimateMs, bar: true)
-                    {
-                        Width = width, Height = item.Height > 0 ? item.Height : 8, IsHitTestVisible = false,
-                    };
-                    Canvas.SetLeft(bar, item.X);
-                    Canvas.SetTop(bar, item.Y + row + 4);
-                    bar.SetReading(_snapshot?.VitalPercent(item.Binding), allowAnimation: _remoteView is null);
-                    _canvas.Children.Add(bar);
-                    _vitalGauges.Add((bar, item));
-                }
-                else if (item.Type == "gauge")
-                {
-                    var gauge = new VitalGauge(BrushFrom(item.Tone(_snapshot?.VitalPercent(item.Binding))), BrushFrom("line"), item.AnimateMs)
-                    {
-                        Width = item.Width > 0 ? item.Width : 132,
-                        Height = item.Height > 0 ? item.Height : 112,
-                        IsHitTestVisible = false,
-                    };
-                    Canvas.SetLeft(gauge, item.X);
-                    Canvas.SetTop(gauge, item.Y + 23);
-                    label.Width = value.Width = gauge.Width;
-                    label.TextAlignment = value.TextAlignment = TextAlignment.Center;
-                    Canvas.SetTop(value, item.Y + 23 + (gauge.Height - item.FontSize * 1.2) / 2);
-                    gauge.SetReading(_snapshot?.VitalPercent(item.Binding), allowAnimation: _remoteView is null);
-                    _canvas.Children.Insert(_canvas.Children.IndexOf(value), gauge);
-                    _vitalGauges.Add((gauge, item));
-                }
-                continue;
-            }
-
-            var text = MakeText(Resolve(item.Binding, item.Value), item.FontSize, item.Tone(_snapshot?.VitalPercent(item.Binding)), item.Bold);
-            text.Tag = item.Tone(_snapshot?.VitalPercent(item.Binding));
-            if (item.WarnBelow.HasValue || item.BadBelow.HasValue) _tonedText.Add((text, item));
-            if (item.Width > 0) text.Width = item.Width;
-            if (item.Height > 0) text.TextWrapping = TextWrapping.Wrap;
-            if (IsFleetReadings(item.Binding)) RenderFleetReadings(text, item.Binding);
-            FrameworkElement content = IsFleetReadings(item.Binding) || (item.Binding == "fleetlink.order" && item.Height > 0)
-                ? new ScrollViewer { Width = item.Width, Height = item.Height, Content = text }
-                : text;
-            Canvas.SetLeft(content, item.X);
-            Canvas.SetTop(content, item.Y);
-            _canvas.Children.Add(content);
-            Bind(text, item.Binding);
+            // The art is drawn nose up. A layout can turn it, and the turned image still fits the element's box.
+            view.LayoutTransform = new RotateTransform(item.Rotate);
+            var frame = new Grid { Width = item.Width, Height = item.Height, IsHitTestVisible = false };
+            frame.Children.Add(view);
+            Canvas.SetLeft(frame, item.X);
+            Canvas.SetTop(frame, item.Y);
+            _canvas.Children.Add(frame);
+            return;
         }
+
+        if (item.Type == "rule")
+        {
+            AddRule(item);
+            return;
+        }
+
+        if (item.Type is "metric" or "gauge")
+        {
+            var label = MakeText(item.Label, item.LabelSize, "muted", true);
+            var value = MakeText(Resolve(item.Binding, item.Value), item.FontSize, item.Tone(_snapshot?.VitalPercent(item.Binding)), item.Bold);
+            value.Tag = item.Tone(_snapshot?.VitalPercent(item.Binding));
+            if (item.WarnBelow.HasValue || item.BadBelow.HasValue) _tonedText.Add((value, item));
+            Canvas.SetLeft(label, item.X);
+            Canvas.SetTop(label, item.Y);
+            Canvas.SetLeft(value, item.X);
+            Canvas.SetTop(value, item.Y + 26);
+            _canvas.Children.Add(label);
+            _canvas.Children.Add(value);
+            Bind(value, item.Binding);
+            if (item.Type == "gauge" && item.Style == "bar")
+            {
+                // Label on the left, reading on the right, and the bar beneath them.
+                double width = item.Width > 0 ? item.Width : 132, row = Math.Max(item.LabelSize, item.FontSize) * 1.25;
+                label.Width = value.Width = width;
+                value.TextAlignment = TextAlignment.Right;
+                Canvas.SetTop(label, item.Y + row - item.LabelSize * 1.25);
+                Canvas.SetTop(value, item.Y + row - item.FontSize * 1.25);
+                var bar = new VitalGauge(BrushFrom(item.Tone(_snapshot?.VitalPercent(item.Binding))), BrushFrom("line"), item.AnimateMs, bar: true)
+                {
+                    Width = width, Height = item.Height > 0 ? item.Height : 8, IsHitTestVisible = false,
+                };
+                Canvas.SetLeft(bar, item.X);
+                Canvas.SetTop(bar, item.Y + row + 4);
+                bar.SetReading(_snapshot?.VitalPercent(item.Binding), allowAnimation: _remoteView is null);
+                _canvas.Children.Add(bar);
+                _vitalGauges.Add((bar, item));
+            }
+            else if (item.Type == "gauge")
+            {
+                var gauge = new VitalGauge(BrushFrom(item.Tone(_snapshot?.VitalPercent(item.Binding))), BrushFrom("line"), item.AnimateMs)
+                {
+                    Width = item.Width > 0 ? item.Width : 132,
+                    Height = item.Height > 0 ? item.Height : 112,
+                    IsHitTestVisible = false,
+                };
+                Canvas.SetLeft(gauge, item.X);
+                Canvas.SetTop(gauge, item.Y + 23);
+                label.Width = value.Width = gauge.Width;
+                label.TextAlignment = value.TextAlignment = TextAlignment.Center;
+                Canvas.SetTop(value, item.Y + 23 + (gauge.Height - item.FontSize * 1.2) / 2);
+                gauge.SetReading(_snapshot?.VitalPercent(item.Binding), allowAnimation: _remoteView is null);
+                _canvas.Children.Insert(_canvas.Children.IndexOf(value), gauge);
+                _vitalGauges.Add((gauge, item));
+            }
+            return;
+        }
+
+        var text = MakeText(ElementText(item), item.FontSize, item.Tone(_snapshot?.VitalPercent(item.Binding)), item.Bold);
+        text.Tag = item.Tone(_snapshot?.VitalPercent(item.Binding));
+        text.TextAlignment = item.Align switch { "center" => TextAlignment.Center, "right" => TextAlignment.Right, _ => TextAlignment.Left };
+        if (item.WarnBelow.HasValue || item.BadBelow.HasValue) _tonedText.Add((text, item));
+        if (item.Width > 0) text.Width = item.Width;
+        if (item.Height > 0) text.TextWrapping = TextWrapping.Wrap;
+        if (IsFleetReadings(item.Binding)) RenderFleetReadings(text, item.Binding);
+        FrameworkElement content = IsFleetReadings(item.Binding) || (item.Binding == "fleetlink.order" && item.Height > 0)
+            ? new ScrollViewer { Width = item.Width, Height = item.Height, Content = text }
+            : text;
+        Canvas.SetLeft(content, item.X);
+        Canvas.SetTop(content, item.Y);
+        _canvas.Children.Add(content);
+        if (item.Format.Length > 0 || item.Caps) _formattedText.Add((text, item));
+        else Bind(text, item.Binding);
     }
 
     private TextBlock MakeText(string text, double size, string color, bool bold) => new()
     {
         Text = text,
-        FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+        FontFamily = _template.Font,
         FontSize = size,
-        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+        FontWeight = bold ? (ReferenceEquals(_template.Font, PanelFont.Default) ? FontWeights.SemiBold : FontWeights.Bold) : FontWeights.Normal,
         Foreground = BrushFrom(color),
         TextTrimming = TextTrimming.CharacterEllipsis
     };
@@ -613,6 +641,11 @@ public sealed partial class MfdPanelWindow : Window
             "fleetlink.squad" => _joinedFleet?.SquadName?.ReplaceLineEndings(" ") ?? "",
             "fleetlink.sharingNotice" => _joinedFleet?.SharingRequirementNotice ?? (_joinedFleet?.IsVip == true ? "VIP · Your shared telemetry is visible to this fleet" : ""),
             "fleetlink.ordersTitle" => "ORDERS",
+            "fleetlink.joined" => _joinedFleet is null ? "NO" : "YES",
+            "fleetlink.summary" => FleetSummary(),
+            "fleetlink.orderText" => (NextOrder(_joinedFleet) ?? FleetOrders(_joinedFleet).FirstOrDefault())?.Text.ReplaceLineEndings(" ") ?? "No active orders",
+            "fleetlink.orderPending" => NextOrder(_joinedFleet) is null ? "NO" : "YES",
+            "fleetlink.count" => $"{_joinedFleet?.Telemetry.Count ?? 0}",
             "fleetlink.order" => FormatFleetOrders(_joinedFleet),
             _ => _snapshot?.GetValue(binding) ?? "—"
         };
@@ -730,6 +763,7 @@ public sealed partial class MfdPanelWindow : Window
             if (Retone(text, item.Tone(_snapshot?.VitalPercent(item.Binding)))) text.Foreground = BrushFrom((string)text.Tag);
         foreach (var (cell, caption, item) in _lamps) UpdateLamp(cell, caption, item);
         foreach (var view in _shipViews) view.SetShip(_snapshot?.ShipClass);
+        UpdateDrafting();
         foreach (var (text, binding) in _boundText)
         {
             if (IsFleetReadings(binding)) RenderFleetReadings(text, binding);
