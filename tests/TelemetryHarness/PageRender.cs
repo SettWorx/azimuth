@@ -245,13 +245,16 @@ internal static class PageRender
             Role = viewerAboard ? "pilot" : null, HullId = viewerAboard ? "h0" : null, Locomotion = scene == "eva" ? "eva" : viewerAboard ? "seated" : "on_foot",
             Place = viewerAboard || scene == "eva" ? Yela : [.. Yela, "Benson Mining Outpost"],
             Hull = viewerAboard ? 0.94 : null, Shields = viewerAboard ? 0.71 : null, ShieldFaces = viewerAboard ? [1.0, 0.64, 0.88, 0.31] : null,
+            Hydrogen = viewerAboard ? 0.78 : null, QuantumFuel = viewerAboard ? 0.57 : null,
+            Warnings = viewerAboard ? new Dictionary<string, string> { ["shld"] = "minor" } : null,
         };
         rows.Add(mine);
         rows.Add(Aboard(Name(), "h0", OwnClass, viewerAboard ? "gunner" : "pilot", Yela) with
         {
             Hull = viewerAboard ? null : 0.94, ShieldFaces = viewerAboard ? null : [1.0, 0.64, 0.88, 0.31],
+            SeatMode = viewerAboard ? "turret" : null, Hunger = 0.8, Thirst = 0.74, Oxygen = 1,
         });
-        rows.Add(Aboard(Name(), "h0", OwnClass, "passenger", Yela, 0.52));
+        rows.Add(Aboard(Name(), "h0", OwnClass, "passenger", Yela, 0.52) with { Hunger = 0.44, Thirst = 0.13, Oxygen = 1 });
 
         for (int index = 1; index < hulls; index++)
         {
@@ -265,6 +268,11 @@ internal static class PageRender
             rows.Add(Aboard(Name(), id, ship, "pilot", jumping ? ["Stanton"] : place) with
             {
                 Hull = hull, Shields = faces.Average(), ShieldFaces = faces,
+                Hydrogen = trouble ? 0.22 : 0.9 - index % 5 * 0.12, QuantumFuel = index % 4 == 1 ? 0.11 : 0.4 + index % 3 * 0.2,
+                SeatMode = trouble ? "combat" : index % 6 == 3 ? "mining" : null,
+                Warnings = trouble ? new Dictionary<string, string> { ["hit"] = "major", ["misl"] = "major", ["shld"] = "minor", ["thr"] = "minor" }
+                    : index % 4 == 3 ? new Dictionary<string, string> { ["cool"] = "minor" } : new Dictionary<string, string>(),
+                Hunger = 0.7, Thirst = index % 3 == 1 ? 0.21 : 0.8, Oxygen = 1,
                 Jump = jumping ? new FleetMemberJump("travelling", "Everus Harbor", "Yela")
                 {
                     EtaAt = DateTimeOffset.UtcNow.AddSeconds(95).ToUnixTimeMilliseconds(), RemainingMetres = 11.4e9, TotalMetres = 30.1e9,
@@ -273,7 +281,11 @@ internal static class PageRender
             int crew = size == "large" ? index % 4 == 0 ? 2 : index % 3 == 0 ? 1 : 0 : index % 3;
             for (int seat = 0; seat < crew; seat++)
                 rows.Add(Aboard(Name(), id, ship, seat == 0 ? "gunner" : "passenger", jumping ? ["Stanton"] : place,
-                    trouble && seat == 0 ? 0 : trouble ? 0.45 : 1, trouble && seat == 0 ? "downed" : null));
+                    trouble && seat == 0 ? 0 : trouble ? 0.45 : 1, trouble && seat == 0 ? "downed" : null) with
+                {
+                    SeatMode = seat == 0 && !trouble ? "turret" : null, Hunger = index % 4 == 0 ? 0.12 : 0.66, Thirst = 0.5,
+                    Oxygen = seat == 1 && index % 2 == 0 ? 0.31 : 1,
+                });
         }
 
         int walkers = size == "squad" ? 2 : size == "wing" ? 4 : 9;

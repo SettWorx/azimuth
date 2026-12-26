@@ -112,6 +112,24 @@ internal static class DraftingElementsCheck
         // The game sends faces front, back, left, right. The feed sends them clockwise from the front.
         Require(deck.Hulls[0].Faces.SequenceEqual([1f, 0.3f, 0.4f, 0.2f]), "Shield faces are turned back into the game's order for the arcs.");
         Require(deck.OffShip.Select(member => member.Name).SequenceEqual(["Casualty", "Floater", "Walker"]), "Off ship, the down come first.");
+        var short_ = Member("Short", "d", "gunner") with { Oxygen = 0.31, Thirst = 0.1, Hunger = 0.29, Radiation = 0.2, SeatMode = "turret" };
+        var pressed = new DeckHull("d",
+        [
+            Member("Flyer", "d", "pilot") with
+            {
+                Hydrogen = 0.5, QuantumFuel = 0.1, SeatMode = "quantum",
+                Warnings = new Dictionary<string, string> { ["cool"] = "minor", ["shld"] = "major", ["misl"] = "minor", ["odd"] = "major" },
+            },
+            short_,
+        ], false);
+        Require(FleetDeckModel.Needs(short_).SequenceEqual([("H2O 10", true), ("O2 31", false), ("FOOD 29", false), ("RAD", false)]) &&
+            FleetDeckModel.Needs(Member("Fed", "d") with { Oxygen = 0.4, Thirst = 0.3, Hunger = 1, Radiation = 0 }).Count == 0 && FleetDeckModel.Needs(Member("Unread", "d")).Count == 0,
+            "Shortages of food, water and air use the Live board's levels, worst first, and unread ones are left out.");
+        Require(FleetDeckModel.SeatUse(short_) == "TURRET" && FleetDeckModel.SeatUse(pressed.Crew[0]) == "QT NAV" && FleetDeckModel.SeatUse(Member("Idle", "d")) is null &&
+            FleetDeckModel.SeatUse(Member("Odd", "d") with { SeatMode = "flight" }) is null, "Seat use reads in the Live board's words, and plain flight is not named.");
+        Require(pressed is { Hydrogen: 0.5, QuantumFuel: 0.1, Trouble: 4 } && pressed.Alerts.SequenceEqual([("misl", false), ("shld", true), ("cool", false)]) &&
+            new DeckHull("e", [Member("Calm", "e", "pilot")], false) is { Hydrogen: null, Alerts.Count: 0, Trouble: 0 },
+            "A hull reads its fuel and its lit warning lights, missiles and hits first, and both add to its trouble.");
         Require(FleetDeckModel.Build(rows, "viewer", "exclude").Hulls.Select(hull => hull.Id).SequenceEqual(["b", "c"]) &&
             FleetDeckModel.Build(rows, null).Hulls[0].Id == "b", "The viewer's hull can be left out, and without a viewer the most troubled hull leads.");
         Require(FleetDeckModel.Limit(8, 8) == (8, 0) && FleetDeckModel.Limit(9, 8) == (7, 2) && FleetDeckModel.Limit(40, 0) == (40, 0),

@@ -39,8 +39,26 @@ internal sealed record DeckHull(string Id, IReadOnlyList<FleetMemberTelemetry> C
     public int Down => Crew.Count(FleetDeckModel.IsDown);
     public int Hurt => Crew.Count(FleetDeckModel.IsHurt);
 
-    // Higher means more worth a look: people down, people hurt, a damaged hull, a low shield face.
-    public int Trouble => Down * 3 + Hurt + (Hull is < 0.6 ? 1 : 0) + (Faces.Count > 0 && Faces.Min() < 0.5f ? 1 : 0);
+    public double? Hydrogen => Crew.Select(member => member.Hydrogen).FirstOrDefault(value => value.HasValue);
+    public double? QuantumFuel => Crew.Select(member => member.QuantumFuel).FirstOrDefault(value => value.HasValue);
+
+    // The warning lights lit on this hull. Being hit and missiles come first, then the worse of the rest.
+    public IReadOnlyList<(string Light, bool Major)> Alerts
+    {
+        get
+        {
+            var lit = Crew.Select(member => member.Warnings).FirstOrDefault(lights => lights is { Count: > 0 });
+            if (lit is null) return [];
+            return FleetDeckModel.Lights.Where(lit.ContainsKey).Select(light => (Light: light, Major: lit[light] == "major"))
+                .OrderBy(alert => alert.Light is "hit" or "misl" ? 0 : 1).ThenBy(alert => alert.Major ? 0 : 1).ToArray();
+        }
+    }
+
+    // Higher means more worth a look: people down, people hurt, a damaged hull, a low shield face,
+    // a hull under fire, fuel nearly gone, someone badly short of food, water or air.
+    public int Trouble => Down * 3 + Hurt + (Hull is < 0.6 ? 1 : 0) + (Faces.Count > 0 && Faces.Min() < 0.5f ? 1 : 0) +
+        (Alerts.Any(alert => alert.Light is "hit" or "misl") ? 2 : 0) + (Hydrogen is < 0.15 || QuantumFuel is < 0.15 ? 1 : 0) +
+        Crew.Count(member => FleetDeckModel.Needs(member).Any(need => need.Bad));
 }
 
 internal sealed record DeckModel(IReadOnlyList<DeckHull> Hulls, IReadOnlyList<FleetMemberTelemetry> OffShip, FleetMemberTelemetry? Me);
@@ -49,6 +67,32 @@ internal static class FleetDeckModel
 {
     internal static bool IsDown(FleetMemberTelemetry member) => member.IsCritical || member.Health is <= 0;
     internal static bool IsHurt(FleetMemberTelemetry member) => !IsDown(member) && member.Health is < 0.6;
+
+    internal static readonly string[] Lights = ["hit", "misl", "pwr", "thr", "shld", "wpn", "cool", "qdrv", "radr", "prox"];
+
+    // What the seat is being used for, in the words the KFSC Live board uses.
+    internal static string? SeatUse(FleetMemberTelemetry member) => member.SeatMode switch
+    {
+        "combat" => "GUNS", "turret" => "TURRET", "missile" => "MISSILES", "scanning" => "SCANNING", "mining" => "MINING",
+        "quantum" => "QT NAV", "refuel" => "REFUEL", "salvage" => "SALVAGE", _ => null
+    };
+
+    // What someone is running short of, worst first. Food and water warn under 30% and are bad under 15%,
+    // oxygen warns under 40% and is bad under 20%, as on the Live board. Radiation is named whenever there is any.
+    internal static IReadOnlyList<(string Text, bool Bad)> Needs(FleetMemberTelemetry member)
+    {
+        var needs = new List<(string Text, bool Bad, double Level)>();
+        void Short(string label, double? level, double warn, double bad)
+        {
+            if (level is double ratio && double.IsFinite(ratio) && ratio < warn)
+                needs.Add(($"{label} {Math.Clamp(ratio, 0, 1) * 100:0}", ratio < bad, ratio / warn));
+        }
+        Short("O2", member.Oxygen, 0.4, 0.2);
+        Short("H2O", member.Thirst, 0.3, 0.15);
+        Short("FOOD", member.Hunger, 0.3, 0.15);
+        if (member.Radiation is > 0) needs.Add(("RAD", false, 1));
+        return needs.OrderBy(need => need.Bad ? 0 : 1).ThenBy(need => need.Level).Select(need => (need.Text, need.Bad)).ToArray();
+    }
 
     // own: "first" puts the viewer's hull first, "exclude" leaves it out, anything else sorts it with the rest.
     // The other hulls come most troubled first, then fullest, so what needs a look is seen before what does not.

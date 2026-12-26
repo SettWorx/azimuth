@@ -166,7 +166,8 @@ public sealed partial class MfdPanelWindow
 
     // One person as a pin: a dot, their name, and what is worth knowing about them.
     // Down is filled red, hurt is amber, and the viewer's own pin has an accent ring.
-    private Border CrewPin(string name, double? health, bool down, string detail, bool you, double font)
+    private Border CrewPin(string name, double? health, bool down, string detail, bool you, double font,
+        IReadOnlyList<(string Text, bool Bad)>? needs = null)
     {
         bool hurt = !down && health is < 0.6;
         var tone = down ? "danger" : hurt ? "warning" : "text";
@@ -186,6 +187,14 @@ public sealed partial class MfdPanelWindow
             extra.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(extra);
         }
+        // What they are short of keeps its own colour, so a fit person low on water still stands out.
+        foreach (var (text, bad) in needs ?? [])
+        {
+            var need = MakeText(text, Math.Round(font * 0.85), down ? ink : bad ? "danger" : "warning", true);
+            need.Margin = new Thickness(font * 0.5, 0, 0, 0);
+            need.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(need);
+        }
         return new Border
         {
             Height = height, CornerRadius = new CornerRadius(height / 2), BorderThickness = new Thickness(2),
@@ -195,16 +204,20 @@ public sealed partial class MfdPanelWindow
         };
     }
 
-    // full: health and role beside the name. Otherwise only what is wrong, and with brief nothing at all.
+    // full: health, seat and everything they are short of beside the name. Otherwise only what is wrong,
+    // with the worst shortage alone, and with brief nothing at all.
     private Border CrewPin(FleetMemberTelemetry member, bool you, double font, bool full, string? tag = null, bool brief = false)
     {
         bool down = FleetDeckModel.IsDown(member);
         string? health = member.Health is double ratio && double.IsFinite(ratio) ? $"{Math.Clamp(ratio, 0, 1) * 100:0}" : null;
+        string? seat = tag ?? (FleetDeckModel.SeatUse(member) is { } use
+            ? member.Role is "pilot" or null ? use : $"{member.Role.ToUpperInvariant()} {use}" : member.Role?.ToUpperInvariant());
         var parts = brief ? [] : down ? ["DOWN"]
-            : full ? new[] { health, tag ?? member.Role?.ToUpperInvariant() }
+            : full ? new[] { health, seat }
             : [FleetDeckModel.IsHurt(member) ? health : null, tag];
+        var needs = brief || down || you ? [] : FleetDeckModel.Needs(member);
         return CrewPin(you ? "YOU" : member.Name, member.Health, down,
-            string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part))), you, font);
+            string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part))), you, font, full ? needs : needs.Take(1).ToArray());
     }
 
     private string? ViewerName => _snapshot?.GetValue("player.name") is { Length: > 0 } name && name != "—" ? name : null;

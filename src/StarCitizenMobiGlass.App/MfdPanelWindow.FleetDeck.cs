@@ -65,18 +65,20 @@ public sealed partial class MfdPanelWindow
         {
             // The plate under a ring is sized for the largest text first. When the rings come out small their
             // text is smaller too, so the grid is worked out again with the room that frees.
-            double plate = Math.Round(font * 2.9);
-            var (columns, _, ring) = FleetDeckModel.Grid(cells, item.Width, area, plate, area - plate);
-            plate = Math.Round(Math.Clamp(ring * 0.085, 13, font) * 2.9);
-            (columns, _, ring) = FleetDeckModel.Grid(cells, item.Width, area, plate, area - plate);
+            double plate = Math.Round(font * PlateLines);
+            // The grid keeps a little clear of both edges, so a shield reading beside the first or last ring is whole.
+            double inset = Math.Round(font * 0.9), width = Math.Max(1, item.Width - inset * 2);
+            var (columns, _, ring) = FleetDeckModel.Grid(cells, width, area, plate, area - plate);
+            plate = Math.Round(Math.Clamp(ring * 0.085, 13, font) * PlateLines);
+            (columns, _, ring) = FleetDeckModel.Grid(cells, width, area, plate, area - plate);
             int gridRows = (cells + columns - 1) / columns;
             if (ring >= 40)
             {
                 // A few hulls keep to the left at a comfortable pitch; a full grid uses the whole width.
-                double cellWidth = Math.Min(item.Width / columns, ring * 1.5), cellHeight = area / gridRows;
+                double cellWidth = Math.Min(width / columns, ring * 1.5), cellHeight = area / gridRows;
                 for (int index = 0; index < cells; index++)
                 {
-                    double left = index % columns * cellWidth, top = index / columns * cellHeight + Math.Max(0, (cellHeight - ring - plate) / 2);
+                    double left = inset + index % columns * cellWidth, top = index / columns * cellHeight + Math.Max(0, (cellHeight - ring - plate) / 2);
                     if (index < shown) AddDeckHull(host, model, model.Hulls[index], left, top, cellWidth, ring, font);
                     else AddDeckOverflow(host, item, model.Hulls.Skip(shown).ToArray(), left, top, cellWidth, ring, font);
                 }
@@ -84,6 +86,9 @@ public sealed partial class MfdPanelWindow
         }
         if (strip > 0) AddOffShipStrip(host, model, item.Height - strip, item.Width, strip, font);
     }
+
+    // The plate under a ring: the hull's name, where it is with its hull level, then fuel and warning lights.
+    private const double PlateLines = 4.0;
 
     private void AddDeckHull(Canvas host, DeckModel model, DeckHull hull, double left, double top, double cellWidth, double ring, double font)
     {
@@ -180,9 +185,51 @@ public sealed partial class MfdPanelWindow
             detail.Children.Add(where);
         }
         detail.Children.Add(level);
+        // Third line: fuel, then the lit warning lights. Lights that are badly lit share one red tag and the
+        // rest one amber tag, being hit and missiles first. Lights the plate has no room to name become a count.
+        var state = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+        var fuel = MakeText("", subFont, "muted", false);
+        void Fuel(string label, double? amount)
+        {
+            if (amount is not double ratio || !double.IsFinite(ratio)) return;
+            fuel.Inlines.Add(new Run((fuel.Inlines.Count > 0 ? " · " : "") + label + " "));
+            fuel.Inlines.Add(new Run($"{Math.Clamp(ratio, 0, 1) * 100:0}")
+            {
+                FontWeight = FontWeights.Bold, Foreground = BrushFrom(ratio < 0.15 ? "danger" : ratio < 0.3 ? "warning" : "text"),
+            });
+        }
+        Fuel("H2", hull.Hydrogen);
+        Fuel("QT", hull.QuantumFuel);
+        fuel.Measure(unbounded);
+        double used = fuel.Inlines.Count > 0 ? fuel.DesiredSize.Width : 0;
+        if (used > 0) state.Children.Add(fuel);
+        Border Tag(string text, bool major) => new()
+        {
+            Background = BrushFrom(major ? "danger" : "warning"), Child = MakeText(text, subFont, "background", true),
+            Padding = new Thickness(subFont * 0.3, 0, subFont * 0.3, 0), Margin = new Thickness(subFont * 0.5, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var alerts = hull.Alerts.OrderByDescending(alert => alert.Major).ToArray();
+        for (int named = alerts.Length; named >= 0 && alerts.Length > 0; named--)
+        {
+            var tags = alerts.Take(named).GroupBy(alert => alert.Major)
+                .Select(group => Tag(string.Join(" ", group.Select(alert => alert.Light.ToUpperInvariant())), group.Key)).ToList();
+            if (named < alerts.Length) tags.Add(Tag($"+{alerts.Length - named}", alerts.Skip(named).Any(alert => alert.Major)));
+            double width = used;
+            foreach (var tag in tags)
+            {
+                tag.Measure(unbounded);
+                width += tag.DesiredSize.Width;
+            }
+            if (width > plateWidth && named > 0) continue;
+            foreach (var tag in tags) state.Children.Add(tag);
+            break;
+        }
+
         var plate = new StackPanel { Width = plateWidth, IsHitTestVisible = false };
         plate.Children.Add(name);
         plate.Children.Add(detail);
+        plate.Children.Add(state);
         Place(host, plate, left + (cellWidth - plateWidth) / 2, top + ring + 4);
     }
 
