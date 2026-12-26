@@ -65,7 +65,7 @@ public sealed record PanelTemplate(
                 var elements = page.Elements().Select(element =>
                 {
                     var type = element.Name.LocalName;
-                    if (type is not ("text" or "metric" or "gauge" or "rule" or "shipTopView" or "shieldRing" or "suitWireframe" or "fleetAction" or "lamp" or "pageButton"))
+                    if (type is not ("text" or "metric" or "gauge" or "rule" or "shipTopView" or "shieldRing" or "suitWireframe" or "fleetAction" or "lamp" or "pageButton" or "fleetTiles"))
                         throw new InvalidDataException($"Unsupported panel element <{type}>.");
                     var style = (string?)element.Attribute("style") ?? string.Empty;
                     if (style.Length > 0 && !(type == "gauge" && style == "bar"))
@@ -73,11 +73,13 @@ public sealed record PanelTemplate(
                     double? warnBelow = Threshold(element, "warnBelow"), badBelow = Threshold(element, "badBelow");
                     if (warnBelow < badBelow)
                         throw new InvalidDataException($"<{type}> warnBelow must not be lower than badBelow.");
+                    if (type == "fleetTiles" && !MfdPanelWindow.IsFleetTileSource((string?)element.Attribute("bind") ?? "fleetlink.members"))
+                        throw new InvalidDataException("<fleetTiles> bind must be fleetlink.members, fleetlink.telemetry or fleetlink.vipTelemetry.");
 
                     return new PanelElement(
                         type,
                         (string?)element.Attribute("label") ?? string.Empty,
-                        (string?)element.Attribute("bind") ?? string.Empty,
+                        (string?)element.Attribute("bind") ?? (type == "fleetTiles" ? "fleetlink.members" : string.Empty),
                         (string?)element.Attribute("value") ?? string.Empty,
                         Int(element, "x", 0),
                         Int(element, "y", 0),
@@ -93,6 +95,7 @@ public sealed record PanelTemplate(
                         WarnBelow = warnBelow,
                         BadBelow = badBelow,
                         Page = type == "pageButton" ? Required(element, "page") : string.Empty,
+                        Columns = Math.Clamp(Int(element, "columns", 1), 1, 12),
                     };
                 }).ToArray();
 
@@ -201,4 +204,5 @@ public sealed record PanelElement(
     // Thresholds apply to bindings that report a percentage. Other readings keep the element's colour.
     public string Tone(float? percent) =>
         percent is not float value ? Color : value < BadBelow ? "danger" : value < WarnBelow ? "warning" : Color;
+    public int Columns { get; init; } = 1;
 }

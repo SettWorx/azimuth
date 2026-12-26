@@ -190,7 +190,11 @@ public sealed partial class MfdPanelWindow : Window
         }
         else if (changed && _page?.Elements.Any(item => item.Binding.StartsWith("fleetlink.", StringComparison.Ordinal)) == true)
         {
-            if (sameJoinedActions && _state?.When == "fleet-joined") UpdateBindings();
+            if (sameJoinedActions && _state?.When == "fleet-joined")
+            {
+                UpdateBindings();
+                RefreshFleetTiles();
+            }
             else RenderPage();
         }
     }
@@ -366,6 +370,7 @@ public sealed partial class MfdPanelWindow : Window
         _vitalGauges.Clear();
         _tonedText.Clear();
         _lamps.Clear();
+        _fleetTiles.Clear();
         if (_state is null || _page is null) return;
 
         foreach (var item in _page.Elements)
@@ -449,6 +454,11 @@ public sealed partial class MfdPanelWindow : Window
                 _canvas.Children.Add(cell);
                 _lamps.Add((cell, caption, item));
                 UpdateLamp(cell, caption, item);
+                continue;
+            }
+            if (item.Type == "fleetTiles")
+            {
+                AddFleetTiles(item);
                 continue;
             }
             if (item.Type == "suitWireframe")
