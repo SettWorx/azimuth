@@ -65,7 +65,7 @@ public sealed record PanelTemplate(
                 var elements = page.Elements().Select(element =>
                 {
                     var type = element.Name.LocalName;
-                    if (type is not ("text" or "metric" or "gauge" or "rule" or "shipTopView" or "shieldRing" or "suitWireframe" or "fleetAction"))
+                    if (type is not ("text" or "metric" or "gauge" or "rule" or "shipTopView" or "shieldRing" or "shieldFaces" or "suitWireframe" or "fleetAction"))
                         throw new InvalidDataException($"Unsupported panel element <{type}>.");
 
                     return new PanelElement(
