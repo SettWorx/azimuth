@@ -197,7 +197,7 @@ public partial class MainWindow : Window
     {
         if (_controls is null) return;
         using var pause = _controls.PauseActions();
-        var setup = new MfdSetupWindow(_settings, _controls) { Owner = this };
+        var setup = new MfdSetupWindow(_settings, _controls, _fleetLink?.CanToggleSharing == true) { Owner = this };
         if (setup.ShowDialog() == true && setup.SavedSettings is not null)
         {
             _settings = setup.SavedSettings;

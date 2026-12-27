@@ -19,6 +19,34 @@ public sealed class LayoutCatalog
 
     public static LayoutCatalog Discover() => Discover(Path.Combine(AppContext.BaseDirectory, "Templates"), UserDirectory);
 
+    internal static void ExportDefaultPack()
+    {
+        var target = Path.Combine(UserDirectory, "default-copy");
+        if (Directory.Exists(target)) return;
+        var source = Path.Combine(AppContext.BaseDirectory, "Templates", "default");
+        var staging = Directory.CreateDirectory(Path.Combine(UserDirectory, ".default-copy-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var copy = Path.Combine(staging.FullName, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy);
+            }
+            var manifest = Path.Combine(staging.FullName, "pack.xml");
+            var pack = XDocument.Load(manifest);
+            pack.Root!.SetAttributeValue("id", "default-copy");
+            pack.Root.SetAttributeValue("name", "Default (editable copy)");
+            pack.Save(manifest);
+            try { Directory.Move(staging.FullName, target); }
+            catch (IOException) when (Directory.Exists(target)) { }
+        }
+        finally
+        {
+            if (Directory.Exists(staging.FullName)) staging.Delete(recursive: true);
+        }
+    }
+
     public static LayoutCatalog Discover(string bundled, string user)
     {
         var catalog = new LayoutCatalog();
