@@ -20,6 +20,7 @@ internal static class Program
             location = Path.TrimEndingDirectorySeparator(Path.GetFullPath(location));
             if (location.Contains('"') || location == Path.GetPathRoot(location)) throw new IOException("Choose a folder within the drive.");
             StarCitizenMobiGlass.App.UserData.Migrate();
+            if (!PreviousInstall.OfferReplacement(AppName, "StarCitizenMobiGlass", "StarCitizenMobiGlass.exe", quiet)) return 0;
             if (File.Exists(Path.Combine(location, "current", "StarCitizenMobiGlass.exe")))
                 throw new IOException("Your settings have been prepared for Azimuth. Quit and uninstall the old copy from Windows Installed apps, then run this Setup again.");
             if (Directory.Exists(location) && Directory.EnumerateFileSystemEntries(location).Any() &&
