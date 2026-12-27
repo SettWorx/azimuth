@@ -84,7 +84,9 @@ internal static class PageRender
     }
 
     private const string Viewer = "Shingly";
-    private static readonly string[] Yela = ["Stanton", "Crusader", "Yela"];
+    // Where the made-up viewer is. EDGE_RENDER_PLACE puts them elsewhere, as the game would name it: "Nyx System/Nyx/Nyx I".
+    private static readonly string[] Yela = Environment.GetEnvironmentVariable("EDGE_RENDER_PLACE") is { Length: > 0 } place
+        ? place.Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : ["Stanton", "Crusader", "Yela"];
 
     private static TelemetryStreamResponse Scene(string scene)
     {

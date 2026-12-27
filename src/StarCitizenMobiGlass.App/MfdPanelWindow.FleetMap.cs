@@ -145,15 +145,28 @@ public sealed partial class MfdPanelWindow
             tags.Add((now, $"→ {jump.Destination.ToUpperInvariant()}", note, jump.People, jump.People.Any(member => ReferenceEquals(member, model.Me))));
         }
 
-        // Places. An occupied one is bright and tagged, the enlarged one is ringed and lettered,
-        // and the rest are faint so the plate keeps its shape without competing with the fleet.
+        // Places. An occupied one is bright and tagged, the enlarged one is ringed and lettered, planets,
+        // moons, jump points and stations are named, and the rest are faint so the plate keeps its
+        // shape without competing with the fleet. What is drawn so far is remembered, so the smaller
+        // places can be given their names afterwards wherever there is room.
+        var taken = new List<Rect>();
+        static Rect Square(System.Windows.Point at, double half) => new(at.X - half, at.Y - half, half * 2, half * 2);
+        if (index < 2) taken.Add(Square(new(centreX, centreY), Math.Max(5, radius * plate.Body) + 3));
+        var unnamed = new List<(MapMark Mark, System.Windows.Point Point, double Dot)>();
+        // A name may run past the plate's edge into the corner beside it, but not into the next plate or the tags.
+        var frame = new Rect(left + 2, head, size + font, size + 4);
+        bool Fits(Rect box) => frame.Contains(box);
         foreach (var mark in plate.Marks)
         {
             var point = At(mark.X, mark.Y);
             bool centre = Math.Abs(mark.X) < 0.001 && Math.Abs(mark.Y) < 0.001, occupied = mark.People.Count > 0;
             bool mine = mark.People.Any(member => ReferenceEquals(member, model.Me));
-            double dot = occupied ? Math.Max(5, font * 0.32) : mark.Named ? Math.Max(4, font * 0.24) : 2.5;
-            if (!centre || index == 2) Circle(point.X, point.Y, dot, mine ? "accent" : occupied || mark.Enlarged ? "text" : mark.Named ? "muted" : "line", null);
+            double dot = occupied ? Math.Max(5, font * 0.32) : mark.Named ? Math.Max(4, font * 0.24) : mark.Optional ? Math.Max(3, font * 0.17) : 2.5;
+            string tone = mine ? "accent" : occupied || mark.Enlarged ? "text" : mark.Named || mark.Optional ? "muted" : "line";
+            // A jump point is a ring, so it does not read as somewhere to land.
+            if (mark.Kind == "gateway" && !occupied) Circle(point.X, point.Y, dot + 1, "background", tone, 2);
+            else if (!centre || index == 2) Circle(point.X, point.Y, dot, tone, null);
+            if (!centre) taken.Add(Square(point, dot + 2));
             if (mark.Enlarged)
             {
                 double ring = Math.Max(dot + 8, centre ? Math.Max(5, radius * plate.Body) + 7 : 0);
@@ -164,31 +177,70 @@ public sealed partial class MfdPanelWindow
                     Padding = new Thickness(small * 0.3, 0, small * 0.3, 0),
                 };
                 Place(host, letter, point.X - small * 0.55, point.Y - ring - small * 1.5);
+                taken.Add(Square(point, ring + 1));
+                taken.Add(new Rect(point.X - small * 0.7, point.Y - ring - small * 1.5, small * 1.4, small * 1.5));
             }
             if (mark.Named && !occupied)
             {
                 // Names sit on the side towards the middle of the plate so they stay inside its edge.
-                var label = MakeText(mark.Name.ToUpperInvariant(), small, mark.Enlarged ? "text" : "muted", mark.Enlarged);
+                var label = MakeText(mark.Label.ToUpperInvariant(), small, mark.Enlarged ? "text" : "muted", mark.Enlarged);
                 label.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
                 double gap = (mark.Enlarged ? dot + 10 : dot) + 5;
                 // The ringed place is named underneath, clear of the letter above it.
                 bool under = centre || mark.Enlarged;
                 // Close to the middle that side holds the star or the body, so the name goes outwards there.
                 bool inwards = Math.Sqrt(mark.X * mark.X + mark.Y * mark.Y) > 0.45 ? mark.X > 0.15 : mark.X < 0;
-                double x = under ? point.X - label.DesiredSize.Width / 2 : inwards ? point.X - gap - label.DesiredSize.Width : point.X + gap;
+                double wide = label.DesiredSize.Width, tall = label.DesiredSize.Height;
+                double x = under ? point.X - wide / 2 : inwards ? point.X - gap - wide : point.X + gap;
                 double y = centre ? point.Y + Math.Max(5, radius * plate.Body) + (mark.Enlarged ? 10 : 3)
-                    : under ? point.Y + dot + 12 : point.Y - label.DesiredSize.Height / 2;
-                Place(host, label, x, y);
+                    : under ? point.Y + dot + 12 : point.Y - tall / 2;
+                // Its usual side unless that covers something already drawn and another side is clear.
+                var spot = new Rect(x, y, wide, tall);
+                if (!under && taken.Any(spot.IntersectsWith))
+                    spot = new Rect[]
+                    {
+                        new(inwards ? point.X + gap : point.X - gap - wide, y, wide, tall),
+                        new(point.X - wide / 2, point.Y + gap, wide, tall), new(point.X - wide / 2, point.Y - gap - tall, wide, tall),
+                    }.Where(other => Fits(other) && !taken.Any(other.IntersectsWith)).DefaultIfEmpty(spot).First();
+                Place(host, label, spot.X, spot.Y);
+                taken.Add(spot);
             }
+            else if (!occupied && mark.Optional) unnamed.Add((mark, point, dot));
             if (occupied)
                 tags.Add((point, mark.Name.ToUpperInvariant(), mine ? "YOU ARE HERE" : mark.Detail.Length > 0 ? mark.Detail.ToUpperInvariant()
                     : mark.Kind is "planet" or "moon" && index < 2 ? "" : KindName(mark.Kind), mark.People, mine));
+        }
+
+        // The smaller places, most useful kinds first. A name that would cover another, or leave the plate's frame, is left off.
+        double tiny = Math.Round(font * 0.7);
+        foreach (var (mark, point, dot) in unnamed.OrderBy(item => Array.IndexOf(MapLabelOrder, item.Mark.Kind) is >= 0 and var rank ? rank : 99)
+            .ThenBy(item => item.Mark.Label, StringComparer.Ordinal))
+        {
+            var label = MakeText(mark.Label.ToUpperInvariant(), tiny, "muted", false);
+            label.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+            double wide = label.DesiredSize.Width, tall = label.DesiredSize.Height, gap = dot + 4;
+            Rect right = new(point.X + gap, point.Y - tall / 2, wide, tall), leftward = new(point.X - gap - wide, point.Y - tall / 2, wide, tall);
+            Rect[] spots =
+            [
+                mark.X > 0 ? leftward : right, mark.X > 0 ? right : leftward,
+                new(point.X - wide / 2, point.Y + gap - 2, wide, tall), new(point.X - wide / 2, point.Y - gap + 2 - tall, wide, tall),
+            ];
+            foreach (var spot in spots)
+            {
+                if (!Fits(spot) || taken.Any(spot.IntersectsWith)) continue;
+                Place(host, label, spot.X, spot.Y);
+                taken.Add(spot);
+                break;
+            }
         }
 
         // A plate on its own has the whole width beside it. Its tags stay the width they have beside three.
         double tagLeft = left + size + font * 1.6;
         AddMapTags(host, model, tags, tagLeft, Math.Min(left + column - font * 0.6, tagLeft + font * 24), head, height, font);
     }
+
+    // Who gets a name first when there is not room for all, as on the KFSC site's map.
+    private static readonly string[] MapLabelOrder = ["planet", "city", "moon", "station", "gateway", "lpoint", "outpost", "poi"];
 
     private static string KindName(string kind) => kind switch
     {

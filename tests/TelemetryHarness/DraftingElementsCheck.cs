@@ -33,7 +33,10 @@ internal static class DraftingElementsCheck
 
     private const string Map = """
         { "places": [
-            { "name": "Sol", "system": "Sol", "kind": "star", "parent": null, "x": 0, "y": 0, "r": 700000000 },
+            { "name": "Sol", "system": "Sol", "kind": "star", "parent": null, "x": 0, "y": 0, "r": 700000000, "aliases": ["Sol System"] },
+            { "name": "Vega Gateway", "system": "Sol", "kind": "gateway", "parent": null, "x": -20000000000, "y": 0, "r": 0 },
+            { "name": "ALP-L1 Quiet Station", "short": "ALP-L1", "system": "Sol", "kind": "station", "parent": null, "x": 9000000000, "y": 0, "r": 0, "aliases": ["ALP L1"] },
+            { "name": "Rock Field", "system": "Sol", "kind": "cluster", "parent": null, "x": 90000000000, "y": 0, "r": 0 },
             { "name": "Alpha", "system": "Sol", "kind": "planet", "parent": null, "x": 10000000000, "y": 0, "r": 1000000 },
             { "name": "Beta", "system": "Sol", "kind": "planet", "parent": null, "x": 0, "y": 30000000000, "r": 1000000 },
             { "name": "Mona", "system": "Sol", "kind": "moon", "parent": "Alpha", "x": 10050000000, "y": 0, "r": 300000 },
@@ -149,7 +152,10 @@ internal static class DraftingElementsCheck
     private static void VerifyMap()
     {
         var data = MapData.Parse(Map);
-        Require(data.Places.Count == 7 && data.Belts.Count == 1 && data.System("sol") == "Sol" && data.Find("Sol", "dig site")?.Parent == "Mona" &&
+        Require(data.System("Sol System") == "Sol" && data.System("SolSolarSystem") == "Sol" && data.System("Sol Gateway") is null && data.System("Vega") is null &&
+            data.Find("Sol", "alp l1")?.Label == "ALP-L1" && data.Find("Sol", "DigSite")?.Name == "Dig Site" && data.Find("Sol", "Sol System") is null,
+            "The game's own names for a system and a place are understood, and a jump point is not taken for the system it leads to.");
+        Require(data.Places.Count == 10 && data.Belts.Count == 1 && data.System("sol") == "Sol" && data.Find("Sol", "dig site")?.Parent == "Mona" &&
             data.Find("Sol", "Sol") is null && data.Line(data.Find("Sol", "Dig Site")!).Select(place => place.Name).SequenceEqual(["Alpha", "Mona", "Dig Site"]),
             "Places are found by name within their system, and know what they are on.");
         Require(MapData.Parse("{}").Places.Count == 0 && MapData.Parse("""{"places":[{"name":7},{"name":"A","system":"S","x":"far"}]}""").Places is [{ X: 0 }],
@@ -191,6 +197,13 @@ internal static class DraftingElementsCheck
 
         // The viewer's own reading of where they are, with and without a fleet.
         var own = Member("Viewer", "own", "pilot", 1, "Sol", "Beta", "Far Post") with { Jump = new FleetMemberJump("aligning", "Mona", "Far Post") };
+        var named = FleetMapModel.Build(data, [Member("Viewer", "a", "pilot", 1, "Sol System", "Sol", "Alpha", "Mona")], "Viewer");
+        Require(named.Plates.Select(plate => plate.Title).SequenceEqual(["Sol", "Alpha", "Mona"]) && named.Unknown.Count == 0,
+            "A path that starts with the game's name for the system and its star is followed all the same.");
+        var round = named.Plates[0].Marks;
+        Require(round.Single(mark => mark.Name == "Vega Gateway") is { Named: true, Optional: false } &&
+            round.Single(mark => mark.Kind == "station") is { Named: false, Optional: true, Label: "ALP-L1" } && round.All(mark => mark.Name != "Rock Field"),
+            "The system plate carries jump points and stations as well as planets, and leaves out a cluster beyond them.");
         var alone = FleetMapModel.Build(data, FleetMapModel.WithViewer([], own), "Viewer");
         Require(alone.Plates.Select(plate => plate.Title).SequenceEqual(["Sol", "Beta", "Beta"]) && alone is { MyPlace: "Far Post", Unknown.Count: 0 } &&
             ReferenceEquals(alone.Me, own), "With no fleet the map follows the viewer alone.");

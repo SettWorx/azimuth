@@ -5,11 +5,16 @@ using FleetLink.Contracts;
 namespace StarCitizenMobiGlass.App;
 
 // A layout pack's map of places, read from the JSON file a <fleetMap> names:
-// { "places": [{ "name", "system", "kind", "parent", "x", "y", "r" }], "belts": [{ "name", "system", "parent", "inner", "outer" }] }
+// { "places": [{ "name", "short", "aliases", "system", "kind", "parent", "x", "y", "r" }], "belts": [{ "name", "system", "parent", "inner", "outer" }] }
 // Positions are metres from the system's star, r is a body's radius, and parent names the planet or
-// moon a place is on or round (null: round the star). Kinds are star, planet, moon, station and so on.
+// moon a place is on or round (null: round the star). Kinds are star, planet, moon, city, station,
+// gateway, lpoint, outpost, cluster, array and poi. short is what the map writes beside the place when
+// its name is long, and aliases are other names the game may give it (a star's is "<name> System").
 internal sealed record MapPlace(string Name, string System, string Kind, string? Parent, double X, double Y, double R)
 {
+    public string? Short { get; init; }
+    public IReadOnlyList<string> Aliases { get; init; } = [];
+    public string Label => Short ?? Name;
     public bool IsBody => Kind is "planet" or "moon";
     public double Distance(MapPlace? from) => Math.Sqrt(Math.Pow(X - (from?.X ?? 0), 2) + Math.Pow(Y - (from?.Y ?? 0), 2));
 }
@@ -20,6 +25,7 @@ internal sealed class MapData
 {
     private static readonly Dictionary<string, (DateTime Written, MapData? Data)> Cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string System, string Name), MapPlace> _byName = new();
+    private readonly string[] _systems;
 
     public IReadOnlyList<MapPlace> Places { get; }
     public IReadOnlyList<MapBelt> Belts { get; }
@@ -28,13 +34,25 @@ internal sealed class MapData
     {
         Places = places;
         Belts = belts;
+        _systems = places.Select(place => place.System).Distinct().OrderByDescending(system => system.Length).ToArray();
         foreach (var place in places) _byName.TryAdd(Key(place.System, place.Name), place);
+        // A place's own name wins over another's alias.
+        foreach (var place in places)
+            foreach (var alias in place.Aliases) _byName.TryAdd(Key(place.System, alias), place);
     }
 
-    private static (string, string) Key(string system, string name) => (system.Trim().ToUpperInvariant(), name.Trim().ToUpperInvariant());
+    // Names are compared by their letters and digits alone: "Grim HEX" is "GrimHex", "ARC-L1" is "ARC L1".
+    private static string Norm(string? name) => new((name ?? "").Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
-    public string? System(string? name) => string.IsNullOrWhiteSpace(name) ? null
-        : Places.FirstOrDefault(place => place.System.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))?.System;
+    private static (string, string) Key(string system, string name) => (Norm(system), Norm(name));
+
+    // The system a name stands for. The game says "Nyx System" where the map says "Nyx".
+    // A jump point is named after the system it leads to, so it never counts.
+    public string? System(string? name)
+    {
+        var key = Norm(name);
+        return key.Length == 0 || key.Contains("gateway") ? null : _systems.FirstOrDefault(system => key.StartsWith(Norm(system), StringComparison.Ordinal));
+    }
 
     public MapPlace? Find(string system, string? name) =>
         !string.IsNullOrWhiteSpace(name) && _byName.TryGetValue(Key(system, name), out var place) && place.Kind != "star" ? place : null;
@@ -66,7 +84,12 @@ internal sealed class MapData
         var places = Items(document.RootElement, "places")
             .Where(item => Text(item, "name") is { Length: > 0 } && Text(item, "system") is { Length: > 0 })
             .Select(item => new MapPlace(Text(item, "name")!, Text(item, "system")!, Text(item, "kind") ?? "poi", Text(item, "parent"),
-                Number(item, "x"), Number(item, "y"), Math.Max(0, Number(item, "r")))).Take(5000).ToArray();
+                Number(item, "x"), Number(item, "y"), Math.Max(0, Number(item, "r")))
+            {
+                Short = Text(item, "short") is { Length: > 0 } brief ? brief : null,
+                Aliases = item.TryGetProperty("aliases", out var others) && others.ValueKind == JsonValueKind.Array
+                    ? others.EnumerateArray().Where(alias => alias.ValueKind == JsonValueKind.String).Select(alias => alias.GetString()!).Take(12).ToArray() : [],
+            }).Take(5000).ToArray();
         var belts = Items(document.RootElement, "belts")
             .Where(item => Text(item, "system") is { Length: > 0 } && Number(item, "outer") > Number(item, "inner"))
             .Select(item => new MapBelt(Text(item, "name") ?? "", Text(item, "system")!, Text(item, "parent"), Number(item, "inner"), Number(item, "outer")))
@@ -98,9 +121,12 @@ internal sealed class MapData
 // A place drawn on a plate. X and Y run from -1 to 1 across the plate, Y downwards.
 // Enlarged places are shown in full on the next plate, so they carry no people here.
 // Detail is the one place everyone there shares when that is more exact than the mark, such as a station at a planet.
+// A named place always has its name beside it. An optional one gets its label only where there is room.
 internal sealed record MapMark(string Name, string Kind, double X, double Y, bool Enlarged, bool Named, IReadOnlyList<FleetMemberTelemetry> People)
 {
     public string Detail { get; init; } = "";
+    public string Label { get; init; } = Name;
+    public bool Optional { get; init; }
 }
 
 internal sealed record MapTransit(double FromX, double FromY, double ToX, double ToY, double Progress, string Destination, long? EtaAt,
@@ -112,8 +138,9 @@ internal sealed record MapPlate(string Title, string Caption, double Body, IRead
 internal sealed record MapModel(IReadOnlyList<MapPlate> Plates, IReadOnlyList<(FleetMemberTelemetry Member, string Note)> Unknown,
     FleetMemberTelemetry? Me, string? MyPlace);
 
-// Up to three plates, each an enlargement of one place on the plate before: the system, then the
-// planet the viewer is at with its moons and stations, then the body they are on or round.
+// Up to three plates, each an enlargement of one place on the plate before: the system with its
+// planets, jump points and everything else round the star, then the planet the viewer is at with
+// what orbits it, then the body they are on or round with what is on it.
 // Without a viewer's position the plates follow the place with the most people, and with nobody
 // placed at all the system plate still shows: the one last shown, or the first in the file.
 // Everyone is listed once, on the deepest plate that shows where they are. People whose place is
@@ -210,23 +237,27 @@ internal static class FleetMapModel
             return new MapMark(place.Name, place.Kind, at.X, at.Y, enlarged, named, people)
             {
                 Detail = shared is [{ } only] && !only.Equals(place.Name, StringComparison.OrdinalIgnoreCase) ? only : "",
+                Label = place.Label, Optional = !named && place.Kind is not ("cluster" or "array"),
             };
         }
 
         var plates = new List<MapPlate>();
 
-        // The system: planets always, anything else round the star only when someone is there or bound there.
+        // The system: everything round the star. The plate is sized by its planets, jump points and stations,
+        // and by wherever someone is or is bound, so a far asteroid cluster nobody is at falls off the edge.
         {
             var busy = located.GroupBy(item => item.Line[0]).ToDictionary(group => group.Key, group => group.Select(item => item.Member).ToArray());
             var ends = far.SelectMany(jump => new[] { jump.From, jump.To }).ToHashSet();
-            var shown = data.Children(system, null).Where(place => place.Kind == "planet" || busy.ContainsKey(place) || ends.Contains(place)).ToArray();
-            double scale = Math.Max(1, shown.Select(place => place.Distance(null)).DefaultIfEmpty(1).Max() * 1.1);
+            var round = data.Children(system, null).ToArray();
+            double scale = Math.Max(1, round.Where(place => place.Kind != "cluster" || busy.ContainsKey(place) || ends.Contains(place))
+                .Select(place => place.Distance(null)).DefaultIfEmpty(1).Max() * 1.1);
+            var shown = round.Where(place => place.Distance(null) < scale).ToArray();
             (double, double) At(MapPlace place) => (place.X / scale, -place.Y / scale);
             plates.Add(new MapPlate(system, "SYSTEM", 0.035,
                 shown.Where(place => place.Kind == "planet").Select(place => place.Distance(null) / scale).ToArray(),
                 data.Belts.Where(belt => belt.System == system && belt.Parent is null && belt.Inner / scale < 1)
                     .Select(belt => (belt.Inner / scale, Math.Min(0.99, belt.Outer / scale))).ToArray(),
-                shown.Select(place => Mark(place, At(place), place == planet, place.Kind == "planet",
+                shown.Select(place => Mark(place, At(place), place == planet, place.Kind is "planet" or "gateway",
                     place == planet ? [] : busy.GetValueOrDefault(place) ?? [])).ToArray(),
                 Transits(far, At)));
         }
@@ -238,17 +269,19 @@ internal static class FleetMapModel
             MapPlace? Anchor((FleetMemberTelemetry Member, IReadOnlyList<MapPlace> Line) item) =>
                 item.Line.Count > 1 && Orbits(item.Line[1], planet) ? item.Line[1] : null;
             var ends = near.SelectMany(jump => new[] { jump.From, jump.To }).Where(place => place is not null).ToHashSet();
-            var shown = data.Children(system, planet).Where(child => Orbits(child, planet) &&
-                (child.Kind == "moon" || child == body || ends.Contains(child) || here.Any(item => Anchor(item) == child))).ToArray();
-            double scale = Math.Max(planet.R * 3, shown.Select(child => child.Distance(planet)).DefaultIfEmpty(0).Max() * 1.12);
+            // Sized by its moons and stations and by where people are. Whatever else orbits inside that is drawn too.
+            var orbiting = data.Children(system, planet).Where(child => Orbits(child, planet)).ToArray();
+            bool Key(MapPlace child) => child.Kind is "moon" or "station" || child == body || ends.Contains(child) || here.Any(item => Anchor(item) == child);
+            double scale = Math.Max(planet.R * 3, orbiting.Where(Key).Select(child => child.Distance(planet)).DefaultIfEmpty(0).Max() * 1.12);
             if (scale <= 0) scale = 1;
+            var shown = orbiting.Where(child => Key(child) || child.Distance(planet) < scale).ToArray();
             (double, double) At(MapPlace? place) => place is null ? (0, 0) : ((place.X - planet.X) / scale, -(place.Y - planet.Y) / scale);
             var marks = new List<MapMark>
             {
                 Mark(planet, (0, 0), body == planet, true,
                     body == planet ? [] : here.Where(item => Anchor(item) is null).Select(item => item.Member).ToArray()),
             };
-            marks.AddRange(shown.Select(child => Mark(child, At(child), child == body, true,
+            marks.AddRange(shown.Select(child => Mark(child, At(child), child == body, Key(child),
                 child == body ? [] : here.Where(item => Anchor(item) == child).Select(item => item.Member).ToArray())));
             plates.Add(new MapPlate(planet.Name, "MOONS AND STATIONS", Math.Clamp(planet.R / scale, 0.05, 0.3),
                 shown.Where(child => child.Kind == "moon").Select(child => child.Distance(planet) / scale).ToArray(),
