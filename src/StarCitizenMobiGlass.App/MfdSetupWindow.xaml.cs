@@ -9,6 +9,7 @@ public partial class MfdSetupWindow : Window
     private readonly SlotEditor[] _slots;
     private readonly SlotEditor _fleetPanel;
     private readonly PanelControls _controls;
+    private readonly bool _startedWithWindows;
 
     public MfdSetupWindow(AppSettings settings, PanelControls controls)
     {
@@ -16,6 +17,12 @@ public partial class MfdSetupWindow : Window
         _controls = controls;
         MinimiseOnClose.IsChecked = settings.MinimiseOnClose;
         MinimiseToTray.IsChecked = settings.MinimiseToTray;
+        try { _startedWithWindows = StartWithWindows.Default.IsEnabled; }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+        {
+            StartWithWindowsBox.IsEnabled = false;
+        }
+        StartWithWindowsBox.IsChecked = _startedWithWindows;
         HungerLimit.Text = settings.Alerts.Hunger.ToString();
         ThirstLimit.Text = settings.Alerts.Thirst.ToString();
         OxygenLimit.Text = settings.Alerts.Oxygen.ToString();
@@ -96,6 +103,13 @@ public partial class MfdSetupWindow : Window
             }
             settings.Resolve(DisplayDiscovery.GetDisplays());
             AppSettingsStore.Save(settings);
+            // Only a change made here is written, so another copy's entry is left alone.
+            var startWithWindows = StartWithWindowsBox.IsChecked == true;
+            if (StartWithWindowsBox.IsEnabled && startWithWindows != _startedWithWindows)
+            {
+                try { StartWithWindows.Default.Set(startWithWindows); }
+                catch (System.Security.SecurityException error) { throw new UnauthorizedAccessException(error.Message, error); }
+            }
             SavedSettings = settings;
             DialogResult = true;
         }

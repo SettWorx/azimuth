@@ -8,7 +8,7 @@ The app is separate from InfoPanel; InfoPanel may remain useful for PC hardware 
 
 ## Org testing on Windows x64
 
-Open [Releases](https://github.com/dembadger/star-citizen-mobiglass/releases), select the newest org prerelease, and download its Setup.exe. Close any portable copy before launching the installed app. Configure your panels with **Set Up**. Installed candidates check for updates at startup. The control window and tray menu show download progress. When the download finishes, choose **Restart to apply** in either place, or keep playing and let the update apply on a later launch. An offline machine continues using its installed build. Keep custom XML and artwork backed up outside the install directory. The portable Actions download is also available for testing a specific revision.
+Open [Releases](https://github.com/dembadger/star-citizen-mobiglass/releases), select the newest org prerelease, and download its Setup.exe. Close any portable copy before launching the installed app. Configure your panels with **Set Up**. Tick **Start with Windows** there to have the companion start in the system tray when you sign in: panels open when the game sends data, and close again when it stops. Only one copy runs at a time; launching it again opens the running copy's control window. Installed candidates check for updates at startup. The control window and tray menu show download progress. When the download finishes, choose **Restart to apply** in either place, or keep playing and let the update apply on a later launch. An offline machine continues using its installed build. Keep custom XML and artwork backed up outside the install directory. The portable Actions download is also available for testing a specific revision.
 
 For a first test, start the simulator with the game closed. Check the on-foot Environment page, board the Anvil Spartan, then switch to the Polaris. Check each MFD changes state and remembers its page when you return. Close the simulator before starting LIVE or PTU. Include the RC version, game build, vehicle class, expected reading and actual reading in a bug report. Review recordings for player information before sharing them publicly.
 
@@ -81,6 +81,8 @@ Open `Assets/Ships/ships.json` beside the executable. Add an entry keyed by the 
 }
 ```
 
+To keep additions through an update, put them in a `Ships` folder beside your settings instead (`%LOCALAPPDATA%\StarCitizenMobiGlass\Ships`), with its own `ships.json` and PNGs. What an entry there states replaces the built-in value for that class, and anything it leaves out is kept. A class the catalogue has not met is drawn as its base hull, so `DRAK_Cutlass_Black_PU_AI` uses the Cutlass Black entry.
+
 Restart the app to load your changes. Only the display name is required. Shield types are `bubble`, `quadrant`, and `unknown` (the default). XML panels can read the type through `ship.shieldLayout` and total charge through `ship.shields`. Unlisted ships use their telemetry names. Older per-ship JSON files still load; the central entry takes precedence for a matching class. Back up your edited catalog when upgrading.
 
 ## Licence
@@ -110,6 +112,6 @@ To dedicate a local or browser MFD to the roster, select **Default → FleetView
 2. On the site, open **Live → Connect your game** and generate a one-time pairing code. Enter it in the companion to pair this device.
 3. Choose **Start sharing** on the card, then check your game or simulator readings on the KFSC Live board. Closing Settings leaves forwarding active. Use **Pause sharing** to stop.
 
-Sharing starts paused at every launch. The companion pairs separately from the standalone forwarder. KFSC accepts one active source per member, so a second app waits and retries when the first source releases the connection.
+Sharing resumes at launch if it was on when the companion last closed. Pausing it by hand keeps it paused at the next launch. The companion pairs separately from the standalone forwarder. KFSC accepts one active source per member, so a second app waits and retries when the first source releases the connection.
 
 The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. See the [KFSC handoff](https://github.com/dembadger/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md) for the planned fleet features and their test gates.

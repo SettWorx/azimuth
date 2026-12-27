@@ -77,7 +77,9 @@ public partial class MainWindow
         if (_quitting || _readyUpdate == null || _updateManager == null) return;
         try
         {
-            _updateManager.WaitExitThenApplyUpdates(_readyUpdate, silent: true, restart: true);
+            // Restarted from the tray, it comes back in the tray.
+            _updateManager.WaitExitThenApplyUpdates(_readyUpdate, silent: true, restart: true,
+                restartArgs: IsVisible ? [] : [StartWithWindows.BackgroundArgument]);
         }
         catch (Exception error)
         {

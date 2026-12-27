@@ -49,16 +49,7 @@ public partial class MainWindow : Window
             }
         };
         _displayTimer.Start();
-        Loaded += (_, _) =>
-        {
-            if (_controls != null) return;
-            StartLocalGameLog();
-            InitializeFleetLink();
-            _ = CheckForUpdateAsync(_cancellation.Token);
-            _controls = new PanelControls(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-            _controls.SetBindings(_settings.Slots);
-            _controls.PageRequested += HandlePanelControl;
-        };
+        Loaded += (_, _) => Start();
 
         _telemetry.StatusChanged += status =>
             Dispatcher.InvokeAsync(() =>
@@ -76,6 +67,33 @@ public partial class MainWindow : Window
         _recorder.Failed += error => Dispatcher.InvokeAsync(() => SetRecording(false, $"Capture interrupted: {error}"));
 
         _ = _telemetry.RunAsync(_cancellation.Token);
+    }
+
+    /// <summary>Starts everything that needs a window handle. Runs once, shown or not.</summary>
+    private void Start()
+    {
+        if (_controls != null) return;
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        StartLocalGameLog();
+        InitializeFleetLink();
+        _ = CheckForUpdateAsync(_cancellation.Token);
+        _controls = new PanelControls(handle);
+        _controls.SetBindings(_settings.Slots);
+        _controls.PageRequested += HandlePanelControl;
+        Program.Instance?.Listen(() => Dispatcher.InvokeAsync(() =>
+        {
+            if (!_quitting) RestoreControlWindow();
+        }));
+    }
+
+    /// <summary>
+    /// A start with Windows: the control window stays closed and the tray icon is the way in.
+    /// Panels still open when the game sends data, and FleetLink resumes sharing as it would shown.
+    /// </summary>
+    internal void StartInTray()
+    {
+        Start();
+        HideToTray();
     }
 
     private void StartLocalGameLog()
@@ -369,7 +387,11 @@ public partial class MainWindow : Window
             return;
         }
         if (!_settings.MinimiseToTray || _quitting) return;
+        HideToTray();
+    }
 
+    private void HideToTray()
+    {
         if (_trayIcon == null)
         {
             var menu = new Forms.ContextMenuStrip();

@@ -58,9 +58,20 @@ if (args.Contains("--probe-simulator", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+if (args.Length >= 3 && args[0] == "--render")
+{
+    PageRender.Run(args);
+    return;
+}
+
 if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
 {
     await ParityScenarioCheck.RunAsync();
+    ExtendedReadingsCheck.Run();
+    LayoutElementsCheck.Run();
+    ShieldFacesCheck.Run();
+    DraftingElementsCheck.Run();
+    StartupCheck.Run();
     string fixtureClass = $"Harness_{Guid.NewGuid():N}";
     string fixture = Path.Combine(ShipCatalog.DirectoryPath, "ships.json");
     var original = File.ReadAllBytes(fixture);
@@ -71,6 +82,9 @@ if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
         catalog[fixtureClass] = new System.Text.Json.Nodes.JsonObject { ["name"] = "After-build ship", ["image"] = stockImage, ["shieldType"] = "quadrant" };
         File.WriteAllText(fixture, catalog.ToJsonString());
         await SelfTest.RunAsync(fixtureClass);
+        // Tiles look ships up, so run after the self-test has loaded its catalogue fixture.
+        FleetTilesCheck.Run();
+        SessionReadingsCheck.Run();
     }
     finally
     {
