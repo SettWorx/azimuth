@@ -19,10 +19,12 @@ internal static class Program
             if (!Path.IsPathFullyQualified(location)) throw new IOException("Choose an absolute installation folder.");
             location = Path.TrimEndingDirectorySeparator(Path.GetFullPath(location));
             if (location.Contains('"') || location == Path.GetPathRoot(location)) throw new IOException("Choose a folder within the drive.");
-            if (Directory.Exists(location) && Directory.EnumerateFileSystemEntries(location).Any() &&
-                !(File.Exists(Path.Combine(location, "Update.exe")) && File.Exists(Path.Combine(location, "current", "StarCitizenMobiGlass.exe"))))
-                throw new IOException("Choose an empty folder or an existing Azimuth installation.");
             StarCitizenMobiGlass.App.UserData.Migrate();
+            if (File.Exists(Path.Combine(location, "current", "StarCitizenMobiGlass.exe")))
+                throw new IOException("Your settings have been prepared for Azimuth. Quit and uninstall the old copy from Windows Installed apps, then run this Setup again.");
+            if (Directory.Exists(location) && Directory.EnumerateFileSystemEntries(location).Any() &&
+                !(File.Exists(Path.Combine(location, "Update.exe")) && File.Exists(Path.Combine(location, "current", "Azimuth.exe"))))
+                throw new IOException("Choose an empty folder or an existing Azimuth installation.");
             FleetLink.Desktop.PairingProfile.ImportFromInstaller(
                 Path.Combine(StarCitizenMobiGlass.App.UserData.DirectoryPath, "FleetLink"));
 

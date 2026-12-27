@@ -1,6 +1,6 @@
 # Azimuth by SettWorx
 
-A configurable local companion display for Star Citizen and cockpit MFDs. Existing MobiGlass org RCs can update in place and keep their screen setup, bindings and FleetLink pairing.
+A configurable local companion display for Star Citizen and cockpit MFDs. Use Azimuth Setup once to move from a MobiGlass or pre-rebrand RC install. Your screen setup, bindings and FleetLink pairing carry over.
 
 The first Azimuth launch or installer copies existing user data into `%LOCALAPPDATA%\SettWorx\Azimuth` before using it. Quit any running MobiGlass copy before launching Azimuth Setup.
 
@@ -16,7 +16,7 @@ For a first test, start the simulator with the game closed. Check the on-foot En
 
 ## Download the Windows build
 
-Open the repository's **Actions** tab, choose **Build → Run workflow**, and select `main` or the feature branch you want to test. When the run succeeds, download the `StarCitizenMobiGlass-win-x64` artifact. Extract the entire ZIP and run `StarCitizenMobiGlass.exe` with its adjacent folders in place. The artifact is self-contained and does not require installing the .NET runtime. Workflow artifacts are retained for 14 days.
+Open the repository's **Actions** tab, choose **Build → Run workflow**, and select `main` or the feature branch you want to test. When the run succeeds, download the `Azimuth-win-x64` artifact. Extract the entire ZIP and run `Azimuth.exe` with its adjacent folders in place. The artifact is self-contained and does not require installing the .NET runtime. Workflow artifacts are retained for 14 days.
 
 ## Run from source
 
@@ -60,7 +60,7 @@ Then, in the PowerShell window used to launch the app:
 
 ```powershell
 $env:SCMOBIGLAS_TELEMETRY_ADDRESS = "http://127.0.0.1:2943"
-.\StarCitizenMobiGlass.exe
+.\Azimuth.exe
 ```
 
 ## Panel templates

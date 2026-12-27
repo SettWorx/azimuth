@@ -48,7 +48,7 @@ jobs:
           $msiBuild = ([int]$Matches[3] * 100) + $sequence
           $msiVersion = "$($Matches[1]).$($Matches[2]).$msiBuild"
           Write-Host "Packaging $env:RC_VERSION with MSI product version $msiVersion"
-          vpk pack --packId StarCitizenMobiGlass --packTitle 'Azimuth' --packAuthors 'SettWorx' --packVersion $env:RC_VERSION --packDir publish --mainExe StarCitizenMobiGlass.exe --channel org-rc --msi --instLocation PerMachine --runtime win-x64 --icon src/StarCitizenMobiGlass.App/Assets/Companion.ico --msiVersion $msiVersion
+          vpk pack --packId SettWorx.Azimuth --packTitle 'Azimuth' --packAuthors 'SettWorx' --packVersion $env:RC_VERSION --packDir publish --mainExe Azimuth.exe --channel azimuth --msi --instLocation PerMachine --runtime win-x64 --icon src/StarCitizenMobiGlass.App/Assets/Companion.ico --msiVersion $msiVersion
       - name: Package Azimuth Setup with settings migration
         shell: pwsh
         run: |
@@ -76,13 +76,13 @@ jobs:
           }
           if ($install.ExitCode -ne 0 -and (Test-Path $installLog)) { Get-Content $installLog -Tail 100 }
           if ($install.ExitCode -ne 0) { throw "Azimuth Setup exited with code $($install.ExitCode)" }
-          if (-not (Test-Path (Join-Path $installRoot 'current/StarCitizenMobiGlass.exe'))) { throw "Azimuth install missing" }
+          if (-not (Test-Path (Join-Path $installRoot 'current/Azimuth.exe'))) { throw "Azimuth install missing" }
           $data = Join-Path $env:LOCALAPPDATA 'SettWorx/Azimuth'
           if ((Get-FileHash (Join-Path $data 'settings.json')).Hash -ne $hash -or
               (Get-Content (Join-Path $data 'FleetLink/install-smoke-marker')) -ne 'keep') { throw "Setup failed to migrate existing app data" }
           $profile = Get-Content (Join-Path $data 'FleetLink/fleetlink-org.json') -Raw | ConvertFrom-Json
           if ($profile.serverUrl -ne 'https://api.org.example/' -or $profile.websiteUrl -ne 'https://org.example/') { throw "Setup failed to provision the FleetLink URLs" }
-          Copy-Item Releases/*-full.nupkg,Releases/releases.org-rc.json -Destination installer
+          Copy-Item Releases/*-full.nupkg,Releases/releases.azimuth.json -Destination installer
           Rename-Item installer/AzimuthSetup.exe Azimuth-Setup.exe
       - uses: actions/upload-artifact@v4
         with:
@@ -90,7 +90,7 @@ jobs:
           path: |
             installer/Azimuth-Setup.exe
             installer/*-full.nupkg
-            installer/releases.org-rc.json
+            installer/releases.azimuth.json
           if-no-files-found: error
           retention-days: 14
   release:
@@ -115,7 +115,7 @@ jobs:
           RC_VERSION: ${{ inputs.version }}
         run: |
           set -eu
-          test -s release/releases.org-rc.json
+          test -s release/releases.azimuth.json
           test -s release/*-Setup.exe
           test -s release/*-full.nupkg
           notes=(--generate-notes --notes "Install the Windows x64 Setup.exe. Existing org RC installs update on the next launch after download.")
