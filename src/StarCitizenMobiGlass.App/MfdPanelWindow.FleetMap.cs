@@ -8,13 +8,19 @@ using FleetLink.Contracts;
 
 namespace StarCitizenMobiGlass.App;
 
-// <fleetMap>: where the fleet is, as round plates read left to right. Each plate enlarges the
-// ringed place on the one before, down to the body the viewer is on. Every occupied place gets a
-// tag beside its plate listing the hulls there and the people off ship. Jumps are a marker on a
-// straight track. People with no known position sit in a strip underneath.
+// <fleetMap>: where the viewer and their fleet are, as round plates read left to right. Each plate
+// enlarges the ringed place on the one before, down to the body the viewer is on. Every occupied
+// place gets a tag beside its plate listing the hulls there and the people off ship. Jumps are a
+// marker on a straight track. People with no known position sit in a strip underneath.
+// The viewer's place comes from their own game, so the map needs no fleet: alone it shows them,
+// and before the game gives a place it shows the system plate on its own.
 public sealed partial class MfdPanelWindow
 {
     private readonly List<(Canvas Host, PanelElement Element)> _fleetMaps = [];
+    private string? _mapSystem;
+
+    // What a map was last drawn from. The fleet's rows and the map file are compared as the same objects.
+    private sealed record MapDrawn(object? Fleet, object? Data, string Own);
 
     private void AddFleetMap(PanelElement item)
     {
@@ -28,21 +34,28 @@ public sealed partial class MfdPanelWindow
 
     private void RenderFleetMap(Canvas host, PanelElement item)
     {
-        host.Children.Clear();
         double font = item.FontSize;
-        var rows = _joinedFleet?.Telemetry ?? [];
-        if (MapData.Load(item.Source) is not { } data)
+        var data = MapData.Load(item.Source);
+        var own = _snapshot?.AsMember(ViewerName ?? "YOU");
+        var rows = FleetMapModel.WithViewer(_joinedFleet?.Telemetry ?? [], own);
+        // Telemetry arrives many times a second. The map is drawn again only when something on it has changed,
+        // or once a second while a jump is counting down.
+        var jump = own?.Jump;
+        var drawn = new MapDrawn(_joinedFleet?.Telemetry, data, string.Join('|', own?.Name, own?.Place is { } path ? string.Join('/', path) : "",
+            own?.Ship, own?.Locomotion, own?.Health is double health ? Math.Round(health * 100) : null, jump?.State, jump?.Start, jump?.Destination,
+            jump?.Progress is double progress ? Math.Round(progress * 200) : null,
+            rows.Any(row => row.Jump?.EtaAt is not null) ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null));
+        if (drawn.Equals(host.Tag)) return;
+        host.Tag = drawn;
+        host.Children.Clear();
+        if (data is null)
         {
             host.Children.Add(MakeText("Map data not found", font, "muted", false));
             return;
         }
-        if (rows.Count == 0)
-        {
-            host.Children.Add(MakeText(FleetSummary(), font, "muted", false));
-            return;
-        }
 
-        var model = FleetMapModel.Build(data, rows, ViewerName);
+        var model = FleetMapModel.Build(data, rows, own?.Name ?? ViewerName, _mapSystem);
+        if (model.Plates.Count > 0) _mapSystem = model.Plates[0].Title;
         double strip = model.Unknown.Count > 0 ? Math.Round(font * 2.5) : 0;
         double area = item.Height - strip - (strip > 0 ? Math.Round(font * 0.5) : 0);
         if (model.Plates.Count > 0)
@@ -160,7 +173,9 @@ public sealed partial class MfdPanelWindow
                 double gap = (mark.Enlarged ? dot + 10 : dot) + 5;
                 // The ringed place is named underneath, clear of the letter above it.
                 bool under = centre || mark.Enlarged;
-                double x = under ? point.X - label.DesiredSize.Width / 2 : mark.X > 0.15 ? point.X - gap - label.DesiredSize.Width : point.X + gap;
+                // Close to the middle that side holds the star or the body, so the name goes outwards there.
+                bool inwards = Math.Sqrt(mark.X * mark.X + mark.Y * mark.Y) > 0.45 ? mark.X > 0.15 : mark.X < 0;
+                double x = under ? point.X - label.DesiredSize.Width / 2 : inwards ? point.X - gap - label.DesiredSize.Width : point.X + gap;
                 double y = centre ? point.Y + Math.Max(5, radius * plate.Body) + (mark.Enlarged ? 10 : 3)
                     : under ? point.Y + dot + 12 : point.Y - label.DesiredSize.Height / 2;
                 Place(host, label, x, y);
@@ -170,7 +185,9 @@ public sealed partial class MfdPanelWindow
                     : mark.Kind is "planet" or "moon" && index < 2 ? "" : KindName(mark.Kind), mark.People, mine));
         }
 
-        AddMapTags(host, model, tags, left + size + font * 1.6, left + column - font * 0.6, head, height, font);
+        // A plate on its own has the whole width beside it. Its tags stay the width they have beside three.
+        double tagLeft = left + size + font * 1.6;
+        AddMapTags(host, model, tags, tagLeft, Math.Min(left + column - font * 0.6, tagLeft + font * 24), head, height, font);
     }
 
     private static string KindName(string kind) => kind switch

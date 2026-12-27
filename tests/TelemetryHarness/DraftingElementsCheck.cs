@@ -189,6 +189,23 @@ internal static class DraftingElementsCheck
         Require(FleetMapModel.Build(data, [Member("Lone", "a", "pilot", 1, "Sol", "Beta")], "Lone").Plates.Select(plate => plate.Title).SequenceEqual(["Sol", "Beta", "Beta"]),
             "At a planet the last plate is the planet itself.");
 
+        // The viewer's own reading of where they are, with and without a fleet.
+        var own = Member("Viewer", "own", "pilot", 1, "Sol", "Beta", "Far Post") with { Jump = new FleetMemberJump("aligning", "Mona", "Far Post") };
+        var alone = FleetMapModel.Build(data, FleetMapModel.WithViewer([], own), "Viewer");
+        Require(alone.Plates.Select(plate => plate.Title).SequenceEqual(["Sol", "Beta", "Beta"]) && alone is { MyPlace: "Far Post", Unknown.Count: 0 } &&
+            ReferenceEquals(alone.Me, own), "With no fleet the map follows the viewer alone.");
+        var joined = FleetMapModel.WithViewer(rows, own);
+        Require(joined.Count == rows.Length && joined[0] is { HullId: "a", Place: [.., "Far Post"], Jump.State: "aligning" } && joined.Skip(1).SequenceEqual(rows.Skip(1)) &&
+            FleetMapModel.WithViewer(rows, own with { Place = null })[0].Place is [.., "Dig Site"] && FleetMapModel.WithViewer(rows, null) == (object)rows,
+            "In a fleet the viewer's own place and jump replace the fleet's, and without a place of their own the fleet's row stands.");
+        Require(FleetMapModel.WithViewer(rows, own with { Name = "Solo" }) is [{ Name: "Solo" }, { Name: "Viewer" }, ..],
+            "A viewer the fleet has no row for is added to it.");
+        var nowhere = FleetMapModel.Build(data, FleetMapModel.WithViewer([], Member("YOU", null)), "YOU");
+        Require(nowhere.Plates is [{ Title: "Sol", Caption: "SYSTEM" }] && nowhere.Unknown is [({ Name: "YOU" }, "NO POSITION")] &&
+            FleetMapModel.Build(data, [], null) is { Plates: [{ Title: "Sol" }], Unknown.Count: 0 } &&
+            FleetMapModel.Build(data, [], null, "nowhere").Plates is [{ Title: "Sol" }] && FleetMapModel.Build(data, [], null, "sol").Plates is [{ Title: "Sol" }],
+            "Before the game gives a place the system plate shows on its own: the last system shown, or the first in the file.");
+
         Require(FleetMapModel.Stack([(10, 40), (20, 40), (300, 40)], 0, 400, 8).SequenceEqual([10d, 58, 300]) &&
             FleetMapModel.Stack([(350, 40), (360, 40)], 0, 400, 8).SequenceEqual([312d, 360]) &&
             FleetMapModel.Stack([(0, 300), (0, 300)], 0, 400, 8) is [0, 100], "Tags keep their order, do not overlap, and stay in their column while they can.");

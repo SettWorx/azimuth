@@ -1,3 +1,4 @@
+using FleetLink.Contracts;
 using FleetLink.Core.Wire;
 
 namespace StarCitizenMobiGlass.App;
@@ -61,6 +62,29 @@ public sealed partial record TelemetrySnapshot
     private float? JumpProgress =>
         Vehicle?.QuantumTravel is { State: QuantumTravelState.Traveling, HasRemainingDistanceM: true } quantum && JumpTotalM is > 0 and double total
             ? (float)Math.Clamp((1 - quantum.RemainingDistanceM / total) * 100, 0, 100) : null;
+
+    // The viewer as a fleet row read from their own game: where they are, what they are aboard and
+    // any jump under way. A map can then show them with no fleet joined and without waiting on a feed.
+    internal FleetMemberTelemetry AsMember(string name)
+    {
+        var place = Location?.Hierarchy.Select(PlaceName).Where(part => part != "—").ToArray();
+        var quantum = Vehicle?.QuantumTravel;
+        var state = quantum?.State switch { QuantumTravelState.Aligning => "aligning", QuantumTravelState.Traveling => "travelling", _ => null };
+        var jump = state is null ? null : new FleetMemberJump(state, PlaceName(quantum!.Destination) is var target && target != "—" ? target : null, JumpStart)
+        {
+            EtaAt = quantum.HasEtaSeconds && Finite(quantum.EtaSeconds) is >= 0 and float eta
+                ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + (long)(eta * 1000) : null,
+            RemainingMetres = quantum.HasRemainingDistanceM && double.IsFinite(quantum.RemainingDistanceM) ? quantum.RemainingDistanceM : null,
+            TotalMetres = JumpTotalM,
+        };
+        bool aboard = ViewState is "ship" or "ground";
+        return new FleetMemberTelemetry(name, aboard ? ShipClass : null, null, null, VitalPercent("player.health") is float health ? health / 100 : null)
+        {
+            Place = place is { Length: > 0 } ? place : null, Jump = jump,
+            HullId = aboard ? "own" : null, Locomotion = aboard ? "seated" : ViewState == "eva" ? "eva" : "on_foot",
+            Role = Actor?.CrewRole switch { ActorCrewRole.Pilot => "pilot", ActorCrewRole.Gunner => "gunner", _ => null },
+        };
+    }
 
     private string? SessionValue(string binding)
     {

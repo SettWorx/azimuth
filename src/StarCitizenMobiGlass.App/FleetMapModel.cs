@@ -114,20 +114,36 @@ internal sealed record MapModel(IReadOnlyList<MapPlate> Plates, IReadOnlyList<(F
 
 // Up to three plates, each an enlargement of one place on the plate before: the system, then the
 // planet the viewer is at with its moons and stations, then the body they are on or round.
-// Without a viewer's position the plates follow the place with the most people.
+// Without a viewer's position the plates follow the place with the most people, and with nobody
+// placed at all the system plate still shows: the one last shown, or the first in the file.
 // Everyone is listed once, on the deepest plate that shows where they are. People whose place is
 // not on the map, or who are in another system or in open space, are returned as unknown.
 internal static class FleetMapModel
 {
     private const double BodyShare = 0.55;
 
-    internal static MapModel Build(MapData data, IReadOnlyList<FleetMemberTelemetry> rows, string? viewer)
+    // The fleet's rows with the viewer's own reading of where they are. Their own game knows it first and
+    // needs no fleet, so it is added when the fleet has no row for them and replaces the fleet's idea of
+    // their place and jump when it does. Without a place of their own the fleet's row stands.
+    internal static IReadOnlyList<FleetMemberTelemetry> WithViewer(IReadOnlyList<FleetMemberTelemetry> rows, FleetMemberTelemetry? own)
+    {
+        if (own is null) return rows;
+        var merged = rows.ToArray();
+        int at = Array.FindIndex(merged, row => string.Equals(row.Name, own.Name, StringComparison.OrdinalIgnoreCase));
+        if (at < 0) return [own, .. merged];
+        if (own.Place is null) return rows;
+        merged[at] = merged[at] with { Place = own.Place, Jump = own.Jump };
+        return merged;
+    }
+
+    internal static MapModel Build(MapData data, IReadOnlyList<FleetMemberTelemetry> rows, string? viewer, string? lastSystem = null)
     {
         var me = string.IsNullOrWhiteSpace(viewer) ? null
             : rows.FirstOrDefault(row => string.Equals(row.Name, viewer, StringComparison.OrdinalIgnoreCase));
         string? SystemOf(FleetMemberTelemetry? row) => row?.Place is { Count: > 0 } path ? data.System(path[0]) : null;
         var system = SystemOf(me) ?? rows.Select(SystemOf).Where(name => name is not null).GroupBy(name => name)
-            .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault() ?? data.Places.FirstOrDefault()?.System;
+            .OrderByDescending(group => group.Count()).Select(group => group.Key).FirstOrDefault()
+            ?? data.System(lastSystem) ?? data.Places.FirstOrDefault()?.System;
         if (system is null) return new MapModel([], rows.Select(row => (row, "")).ToArray(), me, null);
 
         MapPlace? Deepest(FleetMemberTelemetry row)

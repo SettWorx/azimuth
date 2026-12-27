@@ -56,6 +56,8 @@ internal static class SessionReadingsCheck
         Require(half.GetValue("wallet.spent") == "−12.0k" && half.GetValue("wallet.earned") == "+30.0k" && half.GetValue("wallet.balance") == "118k" &&
             away.GetValue("player.operatorMode") == "", "Spending counts as spent, and plain flying names no seat use.");
 
+        Require(half.AsMember("Viewer") is { Name: "Viewer", Place: [.., "Yela"], Jump: { State: "travelling", Start: "Yela", Progress: 0.75 } } &&
+            first.AsMember("YOU") is { Name: "YOU", Jump: null }, "The viewer's own row for a map carries their place and their jump.");
         var arrived = TelemetrySnapshot.From(Frame(118_000, QuantumTravelState.Cooldown), half);
         Require(arrived.VitalPercent("quantum.progress") is null && arrived.GetValue("quantum.start") == "—", "Arriving clears the jump.");
         var onFoot = TelemetrySnapshot.From(new TelemetryStreamResponse { Actor = new ActorFrame { Vitals = new ActorVitals() } }, half);
