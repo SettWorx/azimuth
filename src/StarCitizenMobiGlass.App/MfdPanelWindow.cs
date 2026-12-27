@@ -643,6 +643,7 @@ public sealed partial class MfdPanelWindow : Window
             "fleetlink.ordersTitle" => "ORDERS",
             "fleetlink.joined" => _joinedFleet is null ? "NO" : "YES",
             "fleetlink.summary" => FleetSummary(),
+            "fleetlink.shard" => FleetMe is { } self && FleetDeckModel.OffShard(self, self) ? "WRONG SHARD" : "",
             "fleetlink.orderText" => (NextOrder(_joinedFleet) ?? FleetOrders(_joinedFleet).FirstOrDefault())?.Text.ReplaceLineEndings(" ") ?? "No active orders",
             "fleetlink.orderPending" => NextOrder(_joinedFleet) is null ? "NO" : "YES",
             "fleetlink.count" => $"{_joinedFleet?.Telemetry.Count ?? 0}",

@@ -34,6 +34,8 @@ public sealed partial class MfdPanelWindow
         var parts = new List<string> { $"{rows.Count} PEOPLE", $"{hulls} HULLS" };
         if (rows.Count(FleetDeckModel.IsDown) is > 0 and var down) parts.Add($"{down} DOWN");
         if (rows.Count(FleetDeckModel.IsHurt) is > 0 and var hurt) parts.Add($"{hurt} HURT");
+        var me = FleetMe;
+        if (rows.Count(row => FleetDeckModel.OffShard(row, me)) is > 0 and var away) parts.Add($"{away} OFF SHARD");
         return string.Join(" · ", parts);
     }
 

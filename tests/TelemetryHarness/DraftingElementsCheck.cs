@@ -125,6 +125,12 @@ internal static class DraftingElementsCheck
         Require(FleetDeckModel.Needs(short_).SequenceEqual([("H2O 10", true), ("O2 31", false), ("FOOD 29", false), ("RAD", false)]) &&
             FleetDeckModel.Needs(Member("Fed", "d") with { Oxygen = 0.4, Thirst = 0.3, Hunger = 1, Radiation = 0 }).Count == 0 && FleetDeckModel.Needs(Member("Unread", "d")).Count == 0,
             "Shortages of food, water and air use the Live board's levels, worst first, and unread ones are left out.");
+        var here = Member("Here", "d") with { Shard = "use1b-010", WrongShard = false };
+        var there = Member("There", "d") with { Shard = "euw1a-020", WrongShard = false };
+        Require(FleetDeckModel.OffShard(there with { WrongShard = true }, here) && !FleetDeckModel.OffShard(here, here with { WrongShard = true }) &&
+            FleetDeckModel.OffShard(there, here) && !FleetDeckModel.OffShard(here, here) && !FleetDeckModel.OffShard(there, null) &&
+            !FleetDeckModel.OffShard(Member("Unread", "d"), here) && !FleetDeckModel.OffShard(here with { }, here with { }),
+            "Someone is off shard when the service says so, or when the fleet is evenly split and they are not with the viewer.");
         Require(FleetDeckModel.SeatUse(short_) == "TURRET" && FleetDeckModel.SeatUse(pressed.Crew[0]) == "QT NAV" && FleetDeckModel.SeatUse(Member("Idle", "d")) is null &&
             FleetDeckModel.SeatUse(Member("Odd", "d") with { SeatMode = "flight" }) is null, "Seat use reads in the Live board's words, and plain flight is not named.");
         Require(pressed is { Hydrogen: 0.5, QuantumFuel: 0.1, Trouble: 4 } && pressed.Alerts.SequenceEqual([("misl", false), ("shld", true), ("cool", false)]) &&

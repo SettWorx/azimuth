@@ -216,9 +216,14 @@ public sealed partial class MfdPanelWindow
             : full ? new[] { health, seat }
             : [FleetDeckModel.IsHurt(member) ? health : null, tag];
         var needs = brief || down || you ? [] : FleetDeckModel.Needs(member);
+        // Being on another shard is said on every pin, however small: nothing else about them can be acted on until it is put right.
+        if (FleetDeckModel.OffShard(member, FleetMe)) needs = [(brief ? "SHARD" : "OFF SHARD", false), .. needs];
         return CrewPin(you ? "YOU" : member.Name, member.Health, down,
             string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part))), you, font, full ? needs : needs.Take(1).ToArray());
     }
+
+    private FleetMemberTelemetry? FleetMe => ViewerName is { } viewer
+        ? _joinedFleet?.Telemetry.FirstOrDefault(row => string.Equals(row.Name, viewer, StringComparison.OrdinalIgnoreCase)) : null;
 
     private string? ViewerName => _snapshot?.GetValue("player.name") is { Length: > 0 } name && name != "—" ? name : null;
 
@@ -255,7 +260,8 @@ public sealed partial class MfdPanelWindow
         var role = _snapshot?.GetValue("player.crewRole");
         double? health = _snapshot?.VitalPercent("player.health") is float percent ? percent / 100 : null;
         Add(CrewPin("YOU", health, false, string.Join(" · ", new[] { health is double ratio ? $"{ratio * 100:0}" : null, role == "—" ? null : role }
-            .Where(part => !string.IsNullOrWhiteSpace(part))), true, font));
+            .Where(part => !string.IsNullOrWhiteSpace(part))), true, font,
+            FleetMe is { } self && FleetDeckModel.OffShard(self, self) ? [("OFF SHARD", false)] : null));
         var model = FleetDeckModel.Build(_joinedFleet?.Telemetry ?? [], ViewerName);
         if (model.Me is { } me && model.Hulls.FirstOrDefault(hull => hull.Own) is { } mine)
             foreach (var member in mine.Crew.Where(member => !ReferenceEquals(member, me)))

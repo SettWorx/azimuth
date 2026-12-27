@@ -225,8 +225,8 @@ internal static class PageRender
     {
         int hulls = size switch
         {
-            "none" => 0, "squad" => 4, "wing" => 9, "large" => 34,
-            _ => throw new ArgumentException($"Unknown fleet '{size}'. Use none, squad, wing or large."),
+            "none" => 0, "squad" => 4, "wing" or "split" => 9, "large" => 34,
+            _ => throw new ArgumentException($"Unknown fleet '{size}'. Use none, squad, wing, split or large."),
         };
         if (hulls == 0) return null;
         bool viewerAboard = scene is not ("foot" or "eva");
@@ -288,7 +288,7 @@ internal static class PageRender
                 });
         }
 
-        int walkers = size == "squad" ? 2 : size == "wing" ? 4 : 9;
+        int walkers = size == "squad" ? 2 : size is "wing" or "split" ? 4 : 9;
         for (int index = 0; index < walkers; index++)
             rows.Add(new FleetMemberTelemetry(Name(), null, null, null, index == 1 ? 0.4 : 1)
             {
@@ -296,6 +296,14 @@ internal static class PageRender
                 Place = index % 3 == 2 ? Yela : index % 2 == 0 ? [.. Yela, "Benson Mining Outpost"] : ["Stanton", "Crusader", "Seraphim Station"],
                 Status = index == 5 ? "downed" : null,
             });
+
+        // Most of the fleet is on one shard. One hull in eight and one walker are on another, and with "split" so is the viewer.
+        for (int index = 0; index < rows.Count; index++)
+        {
+            var row = rows[index];
+            bool away = index == 0 ? size == "split" : row.HullId is { } hull ? int.Parse(hull[1..]) % 8 == 6 : index == rows.Count - 2;
+            rows[index] = row with { Shard = away ? "euw1a-020" : "use1b-010", WrongShard = away };
+        }
 
         var order = new FleetOrder("o1", "Form on the Polaris and hold at Benson until the medical pickup is aboard.",
             DateTimeOffset.UtcNow.AddMinutes(-2).ToUnixTimeMilliseconds(), null) { Scope = "fleet" };

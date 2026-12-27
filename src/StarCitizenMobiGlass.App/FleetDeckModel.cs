@@ -70,6 +70,13 @@ internal static class FleetDeckModel
 
     internal static readonly string[] Lights = ["hit", "misl", "pwr", "thr", "shld", "wpn", "cool", "qdrv", "radr", "prox"];
 
+    // Off the fleet's shard, so they cannot meet up with it: the service says most of the fleet is elsewhere.
+    // When the fleet has no main shard (an even split), anyone known to be on another shard than the viewer.
+    internal static bool OffShard(FleetMemberTelemetry member, FleetMemberTelemetry? me) =>
+        member.WrongShard == true ||
+        (me is { WrongShard: not true, Shard: { Length: > 0 } mine } && !ReferenceEquals(member, me) &&
+         member.Shard is { Length: > 0 } theirs && !string.Equals(theirs, mine, StringComparison.Ordinal));
+
     // What the seat is being used for, in the words the KFSC Live board uses.
     internal static string? SeatUse(FleetMemberTelemetry member) => member.SeatMode switch
     {
