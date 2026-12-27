@@ -56,6 +56,8 @@ internal static class PageRender
         window.Content = null;
         if (Fleet(fleetSize, scene) is { } fleet) window.SetFleetPanel([fleet], null, fleet);
         window.ApplySnapshot(snapshot);
+        // EDGE_RENDER_VIEW picks the map view, as the page's own key would by being pressed again.
+        if (Environment.GetEnvironmentVariable("EDGE_RENDER_VIEW") is { Length: > 0 } mapView) window.ShowView(mapView);
 
         var size = new System.Windows.Size(template.DesignWidth, template.DesignHeight);
         void Layout()

@@ -12,15 +12,17 @@ namespace StarCitizenMobiGlass.App;
 // enlarges the ringed place on the one before, down to the body the viewer is on. Every occupied
 // place gets a tag beside its plate listing the hulls there and the people off ship. Jumps are a
 // marker on a straight track. People with no known position sit in a strip underneath.
-// The viewer's place comes from their own game, so the map needs no fleet: alone it shows them,
-// and before the game gives a place it shows the system plate on its own.
+// The viewer's place comes from their own game, so the map needs no fleet. With nobody else to list
+// there are no tags: the plates take the room and the viewer's place is named on the plate itself.
+// view="choice" lets the page's buttons pick the view: following the viewer, every system, or one system.
 public sealed partial class MfdPanelWindow
 {
     private readonly List<(Canvas Host, PanelElement Element)> _fleetMaps = [];
     private string? _mapSystem;
+    private string _mapView = "track";
 
     // What a map was last drawn from. The fleet's rows and the map file are compared as the same objects.
-    private sealed record MapDrawn(object? Fleet, object? Data, string Own);
+    private sealed record MapDrawn(object? Fleet, object? Data, string Own, string View);
 
     private void AddFleetMap(PanelElement item)
     {
@@ -41,10 +43,11 @@ public sealed partial class MfdPanelWindow
         // Telemetry arrives many times a second. The map is drawn again only when something on it has changed,
         // or once a second while a jump is counting down.
         var jump = own?.Jump;
+        string view = item.View.Equals("choice", StringComparison.OrdinalIgnoreCase) ? _mapView : item.View;
         var drawn = new MapDrawn(_joinedFleet?.Telemetry, data, string.Join('|', own?.Name, own?.Place is { } path ? string.Join('/', path) : "",
             own?.Ship, own?.Locomotion, own?.Health is double health ? Math.Round(health * 100) : null, jump?.State, jump?.Start, jump?.Destination,
             jump?.Progress is double progress ? Math.Round(progress * 200) : null,
-            rows.Any(row => row.Jump?.EtaAt is not null) ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null));
+            rows.Any(row => row.Jump?.EtaAt is not null) ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : null), view);
         if (drawn.Equals(host.Tag)) return;
         host.Tag = drawn;
         host.Children.Clear();
@@ -54,25 +57,54 @@ public sealed partial class MfdPanelWindow
             return;
         }
 
-        var model = FleetMapModel.Build(data, rows, own?.Name ?? ViewerName, _mapSystem);
-        if (model.Plates.Count > 0) _mapSystem = model.Plates[0].Title;
+        var model = FleetMapModel.Build(data, rows, own?.Name ?? ViewerName, _mapSystem, view);
+        if (model.Plates.Count > 0 && model.Plates[0].Chained) _mapSystem = model.Plates[0].Title;
         double strip = model.Unknown.Count > 0 ? Math.Round(font * 2.5) : 0;
         double area = item.Height - strip - (strip > 0 ? Math.Round(font * 0.5) : 0);
-        if (model.Plates.Count > 0)
+        // Tags list who is where. With nobody but the viewer on the map there is nothing to list.
+        bool tagged = rows.Any(row => !ReferenceEquals(row, model.Me));
+        // A limit keeps the plates nearest the viewer. Where the system leads, that is the system and the planet they are bound for.
+        var plates = item.Limit <= 0 ? model.Plates : !model.Lead ? model.Plates.TakeLast(item.Limit).ToArray()
+            : [model.Plates[0], .. model.Plates.Skip(1).Where(plate => plate.Title == model.Bound).Take(item.Limit - 1)];
+        if (model.Lead && item.Limit <= 0 && plates.Count > 1)
         {
-            double column = item.Width / model.Plates.Count;
-            for (int index = 0; index < model.Plates.Count; index++)
-                AddMapPlate(host, model, index, index * column, column, area, font);
+            // The system as large as the height allows, and its planets in a grid beside it, as large as they can all be.
+            double leadSize = Math.Floor(area - Math.Round(font * 2.7) - 4);
+            double leadWidth = Math.Min(item.Width * 0.6, leadSize + font * 2 + (tagged ? font * 25 : 0));
+            AddMapPlate(host, model, plates[0], new Rect(0, 0, leadWidth, area), font, tagged, false);
+            int count = plates.Count - 1, lines = 1;
+            double Fit(int deep) => Math.Min((item.Width - leadWidth) / Math.Ceiling(count / (double)deep) - font * 1.5, area / deep - Math.Round(font * 2.7) - 6);
+            for (int deep = 2; deep <= 3; deep++)
+                if (Fit(deep) > Fit(lines)) lines = deep;
+            int across = (int)Math.Ceiling(count / (double)lines);
+            // The grid sits in the middle of the height it does not need.
+            double wide = (item.Width - leadWidth) / across, tall = Math.Min(area / lines, Math.Floor(Fit(lines)) + Math.Round(font * 2.7) + 6);
+            double down = Math.Floor((area - tall * lines) / 2);
+            for (int index = 0; index < count; index++)
+                AddMapPlate(host, model, plates[index + 1], new Rect(leadWidth + index % across * wide, down + index / across * tall, wide, tall), font, false, false);
+        }
+        else if (plates.Count > 0)
+        {
+            double column = item.Width / plates.Count;
+            for (int index = 0; index < plates.Count; index++)
+                AddMapPlate(host, model, plates[index], new Rect(index * column, 0, column, area), font, tagged,
+                    index > 0 && plates[index].Chained && plates[index].Level > 0);
         }
         if (strip > 0) AddUnknownStrip(host, model, item.Height - strip, item.Width, strip, font);
     }
 
-    private void AddMapPlate(Canvas host, MapModel model, int index, double left, double column, double height, double font)
+    // One plate in its cell. Tagged plates keep a column beside them for the tags. Untagged ones fill the cell
+    // and name occupied places on the plate. A lettered plate's heading carries the letter of the ring it enlarges.
+    private void AddMapPlate(Canvas host, MapModel model, MapPlate plate, Rect cell, double font, bool tagged, bool lettered)
     {
-        var plate = model.Plates[index];
-        double small = Math.Round(font * 0.8), head = Math.Round(font * 2.7);
-        double size = Math.Floor(Math.Min(height - head - 4, column * 0.57)), radius = size / 2;
+        int index = plate.Level;
+        double left = cell.X, top = cell.Y, column = cell.Width, height = cell.Height;
+        double small = Math.Round(font * 0.8), head = Math.Round(font * (plate.Caption.Length > 0 ? 2.7 : 1.6));
+        double size = Math.Floor(Math.Min(height - head - 4, tagged ? column * 0.57 : column - font * 1.5)), radius = size / 2;
         if (radius < 40) return;
+        // A plate with room to spare beside it sits in the middle of its cell.
+        if (!tagged && column > size + font * 6) left += Math.Floor((column - size) / 2);
+        head += top;
         double centreX = left + radius + 2, centreY = head + radius + 2;
         System.Windows.Point At(double x, double y) => new(centreX + x * radius, centreY + y * radius);
         void Circle(double x, double y, double r, string? fill, string? stroke, double thickness = 1, bool dash = false)
@@ -93,7 +125,7 @@ public sealed partial class MfdPanelWindow
 
         // Heading: the letter that ties this plate to the ringed place on the one before, its name, and what it shows.
         double titleLeft = left + 2;
-        if (index > 0)
+        if (lettered)
         {
             var letter = new Border
             {
@@ -101,13 +133,19 @@ public sealed partial class MfdPanelWindow
                 Padding = new Thickness(font * 0.3, 0, font * 0.3, 0),
             };
             letter.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-            Place(host, letter, titleLeft, 2);
+            Place(host, letter, titleLeft, top + 2);
             titleLeft += letter.DesiredSize.Width + font * 0.5;
         }
         var title = MakeText(plate.Title.ToUpperInvariant(), Math.Round(font * 1.15), "text", true);
-        title.MaxWidth = left + column - titleLeft - 8;
-        Place(host, title, titleLeft, 0);
-        Place(host, MakeText(plate.Caption, small, "muted", false), left + 2, Math.Round(font * 1.55));
+        title.MaxWidth = Math.Max(40, cell.Right - titleLeft - 8);
+        Place(host, title, titleLeft, top);
+        if (plate.Caption.Length > 0)
+        {
+            var caption = MakeText(plate.Caption, small, "muted", false);
+            caption.MaxWidth = Math.Max(40, cell.Right - left - 8);
+            caption.TextTrimming = TextTrimming.CharacterEllipsis;
+            Place(host, caption, left + 2, top + Math.Round(font * 1.55));
+        }
 
         // The plate itself: its edge, belts, orbits and the star or body at the centre.
         Circle(centreX, centreY, radius, null, "line", 2);
@@ -125,8 +163,16 @@ public sealed partial class MfdPanelWindow
         if (index == 2) Circle(centreX, centreY, radius * plate.Body, "surface", "line", 2);
         else Circle(centreX, centreY, Math.Max(5, radius * plate.Body), index == 0 ? "text" : "surface", index == 0 ? null : "line", 2);
 
+        // What is drawn so far is remembered, so that names can be kept clear of it.
+        var taken = new List<Rect>();
+        static Rect Square(System.Windows.Point at, double half) => new(at.X - half, at.Y - half, half * 2, half * 2);
+        // A name may run past the plate's edge into the corner beside it, but not into the next plate or the tags.
+        var frame = new Rect(left + 2, head, size + font, size + 4);
+        bool Fits(Rect box) => frame.Contains(box);
+
         // Jumps: a straight track, solid behind the marker and dashed ahead of it.
         var tags = new List<(System.Windows.Point Anchor, string Title, string Note, IReadOnlyList<FleetMemberTelemetry> People, bool Mine)>();
+        var bounds = new List<(Border Label, Rect At)>();
         foreach (var jump in plate.Transits)
         {
             var from = At(jump.FromX, jump.FromY);
@@ -142,20 +188,35 @@ public sealed partial class MfdPanelWindow
             }, now.X - half, now.Y - half);
             string note = jump.EtaAt is long eta && eta - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() is > 0 and var remaining
                 ? $"QT {remaining / 60000}:{remaining / 1000 % 60:00}" : "QT";
-            tags.Add((now, $"→ {jump.Destination.ToUpperInvariant()}", note, jump.People, jump.People.Any(member => ReferenceEquals(member, model.Me))));
+            taken.Add(Square(now, half + 3));
+            if (tagged)
+            {
+                tags.Add((now, $"→ {jump.Destination.ToUpperInvariant()}", note, jump.People, jump.People.Any(member => ReferenceEquals(member, model.Me))));
+                continue;
+            }
+            // Without tags the jump is named beside its marker, on a backing so the places under it do not show through.
+            var bound = new Border
+            {
+                Background = BrushFrom("background"), Padding = new Thickness(4, 0, 4, 0),
+                Child = MakeText($"→ {jump.Destination.ToUpperInvariant()} · {note}", small, "warning", true),
+            };
+            bound.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+            double boundWide = bound.DesiredSize.Width, boundTall = bound.DesiredSize.Height;
+            var boundAt = new Rect[]
+            {
+                new(now.X - boundWide / 2, now.Y - half - 6 - boundTall, boundWide, boundTall), new(now.X - boundWide / 2, now.Y + half + 6, boundWide, boundTall),
+                new(now.X + half + 8, now.Y - boundTall / 2, boundWide, boundTall), new(now.X - half - 8 - boundWide, now.Y - boundTall / 2, boundWide, boundTall),
+            }.Where(Fits).DefaultIfEmpty(new Rect(Math.Max(frame.Left, Math.Min(now.X - boundWide / 2, frame.Right - boundWide)), now.Y - half - 6 - boundTall, boundWide, boundTall)).First();
+            bounds.Add((bound, boundAt));
+            taken.Add(boundAt);
         }
 
         // Places. An occupied one is bright and tagged, the enlarged one is ringed and lettered, planets,
         // moons, jump points and stations are named, and the rest are faint so the plate keeps its
-        // shape without competing with the fleet. What is drawn so far is remembered, so the smaller
-        // places can be given their names afterwards wherever there is room.
-        var taken = new List<Rect>();
-        static Rect Square(System.Windows.Point at, double half) => new(at.X - half, at.Y - half, half * 2, half * 2);
+        // shape without competing with the fleet. The smaller places are given their names afterwards
+        // wherever there is room.
         if (index < 2) taken.Add(Square(new(centreX, centreY), Math.Max(5, radius * plate.Body) + 3));
         var unnamed = new List<(MapMark Mark, System.Windows.Point Point, double Dot)>();
-        // A name may run past the plate's edge into the corner beside it, but not into the next plate or the tags.
-        var frame = new Rect(left + 2, head, size + font, size + 4);
-        bool Fits(Rect box) => frame.Contains(box);
         foreach (var mark in plate.Marks)
         {
             var point = At(mark.X, mark.Y);
@@ -180,10 +241,12 @@ public sealed partial class MfdPanelWindow
                 taken.Add(Square(point, ring + 1));
                 taken.Add(new Rect(point.X - small * 0.7, point.Y - ring - small * 1.5, small * 1.4, small * 1.5));
             }
-            if (mark.Named && !occupied)
+            if (occupied ? !tagged : mark.Named)
             {
                 // Names sit on the side towards the middle of the plate so they stay inside its edge.
-                var label = MakeText(mark.Label.ToUpperInvariant(), small, mark.Enlarged ? "text" : "muted", mark.Enlarged);
+                // Without tags an occupied place is named here too. In the middle of a body's own plate that name is the heading's, so it says who.
+                var label = MakeText(occupied && centre && index == 2 ? mine ? "YOU" : $"{mark.People.Count} HERE" : mark.Label.ToUpperInvariant(), small,
+                    mine ? "accent" : mark.Enlarged || occupied ? "text" : "muted", mark.Enlarged || occupied);
                 label.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
                 double gap = (mark.Enlarged ? dot + 10 : dot) + 5;
                 // The ringed place is named underneath, clear of the letter above it.
@@ -192,7 +255,7 @@ public sealed partial class MfdPanelWindow
                 bool inwards = Math.Sqrt(mark.X * mark.X + mark.Y * mark.Y) > 0.45 ? mark.X > 0.15 : mark.X < 0;
                 double wide = label.DesiredSize.Width, tall = label.DesiredSize.Height;
                 double x = under ? point.X - wide / 2 : inwards ? point.X - gap - wide : point.X + gap;
-                double y = centre ? point.Y + Math.Max(5, radius * plate.Body) + (mark.Enlarged ? 10 : 3)
+                double y = centre && index == 2 ? point.Y + dot + 4 : centre ? point.Y + Math.Max(5, radius * plate.Body) + (mark.Enlarged ? 10 : 3)
                     : under ? point.Y + dot + 12 : point.Y - tall / 2;
                 // Its usual side unless that covers something already drawn and another side is clear.
                 var spot = new Rect(x, y, wide, tall);
@@ -203,10 +266,10 @@ public sealed partial class MfdPanelWindow
                         new(point.X - wide / 2, point.Y + gap, wide, tall), new(point.X - wide / 2, point.Y - gap - tall, wide, tall),
                     }.Where(other => Fits(other) && !taken.Any(other.IntersectsWith)).DefaultIfEmpty(spot).First();
                 Place(host, label, spot.X, spot.Y);
-                taken.Add(spot);
+                taken.Add(Rect.Inflate(spot, 5, 1));
             }
             else if (!occupied && mark.Optional) unnamed.Add((mark, point, dot));
-            if (occupied)
+            if (occupied && tagged)
                 tags.Add((point, mark.Name.ToUpperInvariant(), mine ? "YOU ARE HERE" : mark.Detail.Length > 0 ? mark.Detail.ToUpperInvariant()
                     : mark.Kind is "planet" or "moon" && index < 2 ? "" : KindName(mark.Kind), mark.People, mine));
         }
@@ -229,14 +292,16 @@ public sealed partial class MfdPanelWindow
             {
                 if (!Fits(spot) || taken.Any(spot.IntersectsWith)) continue;
                 Place(host, label, spot.X, spot.Y);
-                taken.Add(spot);
+                taken.Add(Rect.Inflate(spot, 5, 1));
                 break;
             }
         }
 
+        foreach (var (label, at) in bounds) Place(host, label, at.X, at.Y);
+
         // A plate on its own has the whole width beside it. Its tags stay the width they have beside three.
         double tagLeft = left + size + font * 1.6;
-        AddMapTags(host, model, tags, tagLeft, Math.Min(left + column - font * 0.6, tagLeft + font * 24), head, height, font);
+        if (tagged) AddMapTags(host, model, tags, tagLeft, Math.Min(left + column - font * 0.6, tagLeft + font * 24), head, top + height, font);
     }
 
     // Who gets a name first when there is not room for all, as on the KFSC site's map.

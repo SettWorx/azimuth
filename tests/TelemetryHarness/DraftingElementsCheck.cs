@@ -42,7 +42,9 @@ internal static class DraftingElementsCheck
             { "name": "Mona", "system": "Sol", "kind": "moon", "parent": "Alpha", "x": 10050000000, "y": 0, "r": 300000 },
             { "name": "Port One", "system": "Sol", "kind": "station", "parent": "Alpha", "x": 10000000000, "y": 1040000, "r": 0 },
             { "name": "Dig Site", "system": "Sol", "kind": "outpost", "parent": "Mona", "x": 10050100000, "y": 100000, "r": 0 },
-            { "name": "Far Post", "system": "Sol", "kind": "station", "parent": "Beta", "x": 0, "y": 30010000000, "r": 0 }
+            { "name": "Far Post", "system": "Sol", "kind": "station", "parent": "Beta", "x": 0, "y": 30010000000, "r": 0 },
+            { "name": "Tau", "system": "Tau", "kind": "star", "parent": null, "x": 0, "y": 0, "r": 500000000 },
+            { "name": "Tau Prime", "system": "Tau", "kind": "planet", "parent": null, "x": 5000000000, "y": 0, "r": 900000 }
           ],
           "belts": [{ "name": "Ring", "system": "Sol", "parent": "Mona", "inner": 400000, "outer": 600000 }] }
         """;
@@ -83,6 +85,23 @@ internal static class DraftingElementsCheck
             Rejects("""<fleetMap src="../map.json" />""", "A fleet map file must sit beside the template.");
             Rejects("""<fleetDeck page="missing" />""", "A fleet deck may only open a page of its state.");
             Rejects("""<gauge style="ellipse" bind="player.hunger" />""", "Only shield faces have an ellipse style.");
+
+            var paged = Load("""
+                <panel id="paged"><state id="all" when="*" title="All">
+                  <page id="first" title="First"><rule x="0" y="0" width="100" height="3" dash="true" arrow="true" animateMs="120" />
+                    <pageButton page="second" view="all" label="ALL" /><fleetMap src="map.json" view="choice" /><fleetMap src="map.json" /></page>
+                  <page id="second" title="Second" when="fleetlink.joined=YES"><text value="x" /></page>
+                </state></panel>
+                """).States.Single().Pages;
+            Require(paged[0].When is null && paged[1].When is { Binding: "fleetlink.joined" } fleetOnly && fleetOnly.Matches("YES") && !fleetOnly.Matches("NO") &&
+                paged[0].Elements is [{ Arrow: true, Dash: true, AnimateMs: 120 }, { View: "all", Page: "second" }, { View: "choice" }, { View: "track" }],
+                "A page can have a condition, a dashed line an arrow, and buttons and maps a view.");
+            try
+            {
+                Load("""<panel id="bad"><state id="all" when="*" title="All"><page id="first" title="First" when="fleetlink.joined=YES"><text value="x" /></page></state></panel>""");
+                throw new InvalidOperationException("The page a state opens on must always be there.");
+            }
+            catch (InvalidDataException) { }
 
             Require(PointerScale.Ratio(650, 0, 1300) == 0.5 && PointerScale.Ratio(-5, 0, 10) == 0 && PointerScale.Ratio(50, 0, 10) == 1 &&
                 PointerScale.Ratio(null, 0, 10) is null && PointerScale.Ratio(double.NaN, 0, 10) is null, "A pointer stays on its scale.");
@@ -155,7 +174,7 @@ internal static class DraftingElementsCheck
         Require(data.System("Sol System") == "Sol" && data.System("SolSolarSystem") == "Sol" && data.System("Sol Gateway") is null && data.System("Vega") is null &&
             data.Find("Sol", "alp l1")?.Label == "ALP-L1" && data.Find("Sol", "DigSite")?.Name == "Dig Site" && data.Find("Sol", "Sol System") is null,
             "The game's own names for a system and a place are understood, and a jump point is not taken for the system it leads to.");
-        Require(data.Places.Count == 10 && data.Belts.Count == 1 && data.System("sol") == "Sol" && data.Find("Sol", "dig site")?.Parent == "Mona" &&
+        Require(data.Places.Count == 12 && data.Systems.SequenceEqual(["Sol", "Tau"]) && data.Belts.Count == 1 && data.System("sol") == "Sol" && data.Find("Sol", "dig site")?.Parent == "Mona" &&
             data.Find("Sol", "Sol") is null && data.Line(data.Find("Sol", "Dig Site")!).Select(place => place.Name).SequenceEqual(["Alpha", "Mona", "Dig Site"]),
             "Places are found by name within their system, and know what they are on.");
         Require(MapData.Parse("{}").Places.Count == 0 && MapData.Parse("""{"places":[{"name":7},{"name":"A","system":"S","x":"far"}]}""").Places is [{ X: 0 }],
@@ -214,10 +233,34 @@ internal static class DraftingElementsCheck
         Require(FleetMapModel.WithViewer(rows, own with { Name = "Solo" }) is [{ Name: "Solo" }, { Name: "Viewer" }, ..],
             "A viewer the fleet has no row for is added to it.");
         var nowhere = FleetMapModel.Build(data, FleetMapModel.WithViewer([], Member("YOU", null)), "YOU");
-        Require(nowhere.Plates is [{ Title: "Sol", Caption: "SYSTEM" }] && nowhere.Unknown is [({ Name: "YOU" }, "NO POSITION")] &&
-            FleetMapModel.Build(data, [], null) is { Plates: [{ Title: "Sol" }], Unknown.Count: 0 } &&
-            FleetMapModel.Build(data, [], null, "nowhere").Plates is [{ Title: "Sol" }] && FleetMapModel.Build(data, [], null, "sol").Plates is [{ Title: "Sol" }],
-            "Before the game gives a place the system plate shows on its own: the last system shown, or the first in the file.");
+        Require(nowhere is { Lead: true, Plates: [{ Title: "Sol", Caption: "SYSTEM", Level: 0, Chained: false }, { Title: "Alpha", Level: 1 }, { Title: "Beta", Level: 1 }] } &&
+            nowhere.Unknown is [({ Name: "YOU" }, "NO POSITION")] &&
+            FleetMapModel.Build(data, [], null) is { Plates: [{ Title: "Sol" }, ..], Unknown.Count: 0 } &&
+            FleetMapModel.Build(data, [], null, "nowhere").Plates[0].Title == "Sol" && FleetMapModel.Build(data, [], null, "tau").Plates is [{ Title: "Tau" }, { Title: "Tau Prime" }],
+            "Before the game gives a place the system shows with its planets beside it: the last system shown, or the first in the file.");
+
+        var bound = FleetMapModel.Build(data, [Member("Viewer", "a", "pilot", 1, "Sol") with { Jump = new FleetMemberJump("travelling", "Far Post", "Mona") }], "Viewer");
+        Require(bound is { Lead: true, Bound: "Beta", Plates: [{ Transits.Count: 1 }, ..] } && map.Bound is null && nowhere.Bound is null,
+            "Between planets the system leads, and the map knows which planet the viewer is bound for.");
+
+        // The other views: one system whatever the viewer is doing, and every system side by side.
+        Require(map.Plates.All(plate => plate.Chained) && map.Plates.Select(plate => plate.Level).SequenceEqual([0, 1, 2]) && !map.Lead,
+            "Following the viewer, each plate enlarges a place on the one before.");
+        var whole = FleetMapModel.Build(data, rows, "Viewer", null, "Sol");
+        Require(whole is { Lead: true, Plates: [{ Title: "Sol" }, { Title: "Alpha" }, { Title: "Beta" }] } && whole.Plates.All(plate => !plate.Chained) &&
+            whole.Plates.SelectMany(plate => plate.Marks).All(mark => !mark.Enlarged) &&
+            whole.Plates[0].Marks.Single(mark => mark.Name == "Alpha").People.Count == 4 &&
+            whole.Plates[1].Marks.Single(mark => mark.Name == "Mona").People.Count == 3 &&
+            whole.Plates[2].Marks.Single(mark => mark.Name == "Far Post").People is [{ Name: "Away" }],
+            "One system's view lists people at their planet on the system plate, and marks where they are on the planet's own.");
+        var other = FleetMapModel.Build(data, rows, "Viewer", null, "Tau");
+        Require(other.Plates is [{ Title: "Tau" }, { Title: "Tau Prime" }] && other.Unknown.Any(item => item is ({ Name: "Viewer" }, "SOL / ALPHA / MONA / DIG SITE")),
+            "Looking at another system, people elsewhere are listed with where they are.");
+        var every = FleetMapModel.Build(data, rows, "Viewer", null, "all");
+        Require(every is { Lead: false, Plates: [{ Title: "Sol", Level: 0, Chained: false }, { Title: "Tau", Level: 0 }] } &&
+            every.Plates[0].Transits.Count == 1 && every.Plates[0].Marks.Single(mark => mark.Name == "Beta").People is [{ Name: "Away" }] &&
+            every.Unknown.Count == 3 && FleetMapModel.Build(data, rows, "Viewer", null, "nowhere").Plates.Count == 3,
+            "Every system shows side by side, and a view the map does not know follows the viewer.");
 
         Require(FleetMapModel.Stack([(10, 40), (20, 40), (300, 40)], 0, 400, 8).SequenceEqual([10d, 58, 300]) &&
             FleetMapModel.Stack([(350, 40), (360, 40)], 0, 400, 8).SequenceEqual([312d, 360]) &&

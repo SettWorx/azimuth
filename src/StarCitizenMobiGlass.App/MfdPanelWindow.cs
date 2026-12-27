@@ -188,6 +188,7 @@ public sealed partial class MfdPanelWindow : Window
             RefreshRemoteTemplate();
             RefreshState();
         }
+        else if (changed && LeaveHiddenPage()) { }
         else if (changed && _page?.Elements.Any(item => item.Binding.StartsWith("fleetlink.", StringComparison.Ordinal)) == true)
         {
             if (sameJoinedActions && _state?.When == "fleet-joined")
@@ -277,7 +278,7 @@ public sealed partial class MfdPanelWindow : Window
         }
         if (_context == context && _state == state)
         {
-            UpdateBindings();
+            if (!LeaveHiddenPage()) UpdateBindings();
             return;
         }
 
@@ -285,7 +286,7 @@ public sealed partial class MfdPanelWindow : Window
         _context = context;
         _state = state;
         var saved = _selectedPages.GetValueOrDefault(context);
-        _page = state.Pages.FirstOrDefault(page => page.Id == saved)
+        _page = state.Pages.FirstOrDefault(page => page.Id == saved && PageShown(page))
             ?? state.Pages.First(page => page.Id == state.DefaultPageId);
         BuildPageButtons();
         RenderPage();
@@ -301,13 +302,47 @@ public sealed partial class MfdPanelWindow : Window
         int index;
         if (action is TabAction.Next or TabAction.Previous)
         {
-            int current = pages.ToList().IndexOf(_page);
+            // Pages whose condition is not met are passed over.
             int step = action == TabAction.Next ? 1 : -1;
-            index = (current + step + pages.Count) % pages.Count;
+            index = pages.ToList().IndexOf(_page);
+            for (int tries = 0; tries < pages.Count; tries++)
+            {
+                index = (index + step + pages.Count) % pages.Count;
+                if (PageShown(pages[index])) break;
+            }
         }
         else index = (int)action - (int)TabAction.Tab1;
-        if (index >= 0 && index < pages.Count && pages[index] != _page)
-            SelectPage(pages[index]);
+        if (index < 0 || index >= pages.Count || !PageShown(pages[index])) return;
+        if (pages[index] != _page) SelectPage(pages[index]);
+        else if (action is not (TabAction.Next or TabAction.Previous)) NextView();
+    }
+
+    // The key of the page already open steps through the views its buttons offer.
+    private void NextView()
+    {
+        var views = _page!.Elements.Where(item => item.Type == "pageButton" && item.View.Length > 0 && item.Page == _page.Id && ElementShown(item))
+            .Select(item => item.View).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (views.Count < 2) return;
+        _mapView = views[(views.FindIndex(view => view.Equals(_mapView, StringComparison.OrdinalIgnoreCase)) + 1) % views.Count];
+        RenderPage();
+    }
+
+    internal void ShowView(string view)
+    {
+        _mapView = view;
+        RenderPage();
+    }
+
+    private bool ElementShown(PanelElement item) => item.When is not { } condition || condition.Matches(Resolve(condition.Binding, ""));
+
+    private bool PageShown(PanelPage page) => page.When is not { } condition || condition.Matches(Resolve(condition.Binding, ""));
+
+    // When the open page's condition stops being met, the state's first page takes its place.
+    private bool LeaveHiddenPage()
+    {
+        if (_state is null || _page is null || PageShown(_page)) return false;
+        SelectPage(_state.Pages.First(page => page.Id == _state.DefaultPageId));
+        return true;
     }
 
     private void SelectPage(PanelPage page)
@@ -339,7 +374,7 @@ public sealed partial class MfdPanelWindow : Window
     {
         _pageButtons.Children.Clear();
         if (_state is null) return;
-        foreach (var page in _state.Pages)
+        foreach (var page in _state.Pages.Where(PageShown))
         {
             var active = page.Id == _page?.Id;
             var button = new System.Windows.Controls.Button
@@ -450,7 +485,8 @@ public sealed partial class MfdPanelWindow : Window
         if (item.Type == "pageButton")
         {
             var target = _state.Pages.First(page => page.Id == item.Page);
-            bool active = target == _page;
+            // A button with a view is the selected one only while its view is the one showing.
+            bool active = target == _page && (item.View.Length == 0 || item.View.Equals(_mapView, StringComparison.OrdinalIgnoreCase));
             var button = new System.Windows.Controls.Button
             {
                 Content = item.Label.Length > 0 ? item.Label : target.Title, Tag = target,
@@ -460,7 +496,13 @@ public sealed partial class MfdPanelWindow : Window
                 BorderThickness = new Thickness(0), Template = FlatButton, FontFamily = _template.Font
             };
             System.Windows.Automation.AutomationProperties.SetItemStatus(button, active ? "Selected" : "");
-            button.Click += (_, _) => SelectPage(target);
+            button.Click += (_, _) =>
+            {
+                bool viewChanged = item.View.Length > 0 && !item.View.Equals(_mapView, StringComparison.OrdinalIgnoreCase);
+                if (item.View.Length > 0) _mapView = item.View;
+                if (target != _page) SelectPage(target);
+                else if (viewChanged) RenderPage();
+            };
             Canvas.SetLeft(button, item.X);
             Canvas.SetTop(button, item.Y);
             _canvas.Children.Add(button);

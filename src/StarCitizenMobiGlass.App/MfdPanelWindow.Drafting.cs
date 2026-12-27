@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Rectangle = System.Windows.Shapes.Rectangle;
 using FleetLink.Contracts;
@@ -130,6 +131,28 @@ public sealed partial class MfdPanelWindow
         Canvas.SetTop(rule, item.Y);
         _canvas.Children.Add(rule);
         if (item.WarnBelow.HasValue || item.BadBelow.HasValue) _tonedRules.Add((rule, item));
+        if (rule is not Line line) return;
+
+        // A dashed line with animateMs moves its dashes towards its right or lower end, one dash and gap each time.
+        // It follows the Windows animation setting, and a remote browser screen gets the line still.
+        if (item.AnimateMs > 0 && _remoteView is null && SystemParameters.ClientAreaAnimation)
+        {
+            var march = new DoubleAnimation(line.StrokeDashArray.Sum(), 0, TimeSpan.FromMilliseconds(item.AnimateMs)) { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(march, 30);
+            line.BeginAnimation(Shape.StrokeDashOffsetProperty, march);
+        }
+        if (item.Arrow)
+        {
+            bool across = width >= height;
+            double thickness = Math.Min(width, height), half = Math.Max(6, thickness * 3), length = half * 1.8;
+            System.Windows.Point tip = across ? new(item.X + width, item.Y + thickness / 2) : new(item.X + thickness / 2, item.Y + height);
+            _canvas.Children.Add(new Polygon
+            {
+                Points = across ? [tip, new(tip.X - length, tip.Y - half), new(tip.X - length, tip.Y + half)]
+                    : [tip, new(tip.X - half, tip.Y - length), new(tip.X + half, tip.Y - length)],
+                Fill = BrushFrom(tone), IsHitTestVisible = false,
+            });
+        }
     }
 
     // <level>: the bar of a bar gauge on its own, for layouts that place the label and reading themselves.

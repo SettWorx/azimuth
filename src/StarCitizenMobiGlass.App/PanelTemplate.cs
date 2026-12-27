@@ -119,6 +119,8 @@ public sealed record PanelTemplate(
                         Caps = Bool(element, "caps", false),
                         Format = (string?)element.Attribute("format") ?? string.Empty,
                         Dash = Bool(element, "dash", false),
+                        Arrow = Bool(element, "arrow", false),
+                        View = (string?)element.Attribute("view") ?? (type == "fleetMap" ? "track" : string.Empty),
                         Radius = Math.Max(0, Double(element, "radius", 0)),
                         Rotate = Double(element, "rotate", 0),
                         Minimum = minimum,
@@ -135,7 +137,8 @@ public sealed record PanelTemplate(
                 int fadeInMs = Int(reference, "fadeInMs", Int(page, "fadeInMs", 0));
                 if (fadeInMs is < 0 or > 1000)
                     throw new InvalidDataException("Page fadeInMs must be between 0 and 1000 milliseconds.");
-                return new PanelPage(Required(page, "id"), Required(page, "title"), elements) { FadeInMs = fadeInMs };
+                var shown = ElementCondition.Parse((string?)reference.Attribute("when") ?? (string?)page.Attribute("when"), "page");
+                return new PanelPage(Required(page, "id"), Required(page, "title"), elements) { FadeInMs = fadeInMs, When = shown };
             }).ToArray();
 
             if (pages.Length == 0) throw new InvalidDataException($"State '{Required(state, "id")}' has no pages.");
@@ -145,6 +148,8 @@ public sealed record PanelTemplate(
             var defaultPage = defaults.GetValueOrDefault(id) ?? pages[0].Id;
             if (!pages.Any(page => page.Id == defaultPage))
                 throw new InvalidDataException($"State '{id}' has no page '{defaultPage}'.");
+            if (pages.First(page => page.Id == defaultPage).When is not null)
+                throw new InvalidDataException($"State '{id}' opens on page '{defaultPage}', so that page cannot have a when condition.");
             return new PanelState(id, Required(state, "when"), Required(state, "title"), pages, defaultPage);
         }).ToArray();
 
@@ -226,6 +231,8 @@ public sealed record PanelState(string Id, string When, string Title, IReadOnlyL
 public sealed record PanelPage(string Id, string Title, IReadOnlyList<PanelElement> Elements)
 {
     public int FadeInMs { get; init; }
+    // A page with a condition is left out of the tabs, and passed over by the page keys, while the condition is not met.
+    public ElementCondition? When { get; init; }
 }
 public sealed record PanelElement(
     string Type, string Label, string Binding, string Value,
@@ -247,6 +254,11 @@ public sealed record PanelElement(
     // Text with readings in braces, such as "DECOY {weapons.decoys} · NOISE {weapons.noise}".
     public string Format { get; init; } = string.Empty;
     public bool Dash { get; init; }
+    // A dashed line with an arrow ends in an arrowhead at its right or lower end.
+    public bool Arrow { get; init; }
+    // On a fleetMap the view it draws ("track", "all", a system's name, or "choice" for the one picked with the
+    // page's buttons). On a pageButton the view that button picks.
+    public string View { get; init; } = string.Empty;
     public double Radius { get; init; }
     public double Rotate { get; init; }
     public double Minimum { get; init; }
