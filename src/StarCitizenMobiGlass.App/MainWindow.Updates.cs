@@ -17,7 +17,7 @@ public partial class MainWindow
         bool downloading = false;
         try
         {
-            var source = new GithubSource("https://github.com/dembadger/star-citizen-mobiglass", null, true);
+            var source = new GithubSource("https://github.com/SettWorx/star-citizen-mobiglass", null, true);
             var testFeed = Environment.GetEnvironmentVariable("AZIMUTH_UPDATE_TEST_DIRECTORY");
             var manager = string.IsNullOrWhiteSpace(testFeed) ? new UpdateManager(source) : new UpdateManager(new SimpleFileSource(new System.IO.DirectoryInfo(testFeed)));
             if (!manager.IsInstalled) return;

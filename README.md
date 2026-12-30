@@ -10,7 +10,7 @@ The app is separate from InfoPanel; InfoPanel may remain useful for PC hardware 
 
 ## Org testing on Windows x64
 
-Open [Releases](https://github.com/dembadger/star-citizen-mobiglass/releases), select the newest org prerelease, and download its Setup.exe. Close any portable copy before launching the installed app. Configure your panels with **Set Up**. Installed candidates check for updates at startup. The control window and tray menu show download progress. When the download finishes, choose **Restart to apply** in either place, or keep playing and let the update apply on a later launch. An offline machine continues using its installed build. Keep custom XML and artwork backed up outside the install directory. The portable Actions download is also available for testing a specific revision.
+Open [Releases](https://github.com/SettWorx/star-citizen-mobiglass/releases), select the newest org prerelease, and download its Setup.exe. Close any portable copy before launching the installed app. Configure your panels with **Set Up**. Installed candidates check for updates at startup. The control window and tray menu show download progress. When the download finishes, choose **Restart to apply** in either place, or keep playing and let the update apply on a later launch. An offline machine continues using its installed build. Keep custom XML and artwork backed up outside the install directory. The portable Actions download is also available for testing a specific revision.
 
 For a first test, start the simulator with the game closed. Check the on-foot Environment page, board the Anvil Spartan, then switch to the Polaris. Check each MFD changes state and remembers its page when you return. Close the simulator before starting LIVE or PTU. Include the RC version, game build, vehicle class, expected reading and actual reading in a bug report. Review recordings for player information before sharing them publicly.
 
@@ -102,7 +102,7 @@ your installation is elsewhere or you are using a test log.
 
 ## FleetLink plugin
 
-The companion bundles the [shared FleetLink plugin](https://github.com/dembadger/star-citizen-fleetlink-plugin). It uses the companion’s existing local telemetry stream. The FleetLink card in the control window shows the forwarding status separately from the game connection and provides **Start sharing**, **Pause sharing** and **Settings…**.
+The companion bundles the [shared FleetLink plugin](https://github.com/SettWorx/star-citizen-fleetlink-plugin). It uses the companion’s existing local telemetry stream. The FleetLink card in the control window shows the forwarding status separately from the game connection and provides **Start sharing**, **Pause sharing** and **Settings…**.
 
 If your server offers fleet discovery, open **Settings… → Check for live fleets** to see operations available to your paired account. Enable **Notify me when fleets become available** for background discovery and desktop alerts. Discovery also works with the game closed and sharing paused.
 
@@ -114,4 +114,4 @@ To dedicate a local or browser MFD to the roster, select **Default → FleetView
 
 Sharing starts paused at every launch. The companion pairs separately from the standalone forwarder. KFSC accepts one active source per member, so a second app waits and retries when the first source releases the connection.
 
-The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. See the [KFSC handoff](https://github.com/dembadger/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md) for the planned fleet features and their test gates.
+The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. See the [KFSC handoff](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md) for the planned fleet features and their test gates.
