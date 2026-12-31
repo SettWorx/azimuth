@@ -1,6 +1,8 @@
-# Star Citizen mobiGlas
+# Azimuth by SettWorx
 
-A configurable local companion display for Star Citizen, styled around mobiGlas and cockpit MFDs.
+A configurable local companion display for Star Citizen and cockpit MFDs. Use Azimuth Setup once to move from a MobiGlass or pre-rebrand RC install. Your screen setup, bindings and FleetLink pairing carry over.
+
+The first Azimuth launch or installer copies existing user data into `%LOCALAPPDATA%\SettWorx\Azimuth` before using it. Quit any running MobiGlass copy before launching Azimuth Setup.
 
 The current discovery build reads the local telemetry stream at `127.0.0.1:2942`, inventories connected displays, and opens up to five configurable MFD windows. The windows use XML panel templates with automatic ship, ground vehicle, on-foot and EVA states and selectable pages. Display assignments and per-screen content rotation are saved between runs.
 
@@ -8,13 +10,13 @@ The app is separate from InfoPanel; InfoPanel may remain useful for PC hardware 
 
 ## Org testing on Windows x64
 
-Open [Releases](https://github.com/dembadger/star-citizen-mobiglass/releases), select the newest org prerelease, and download its Setup.exe. Close any portable copy before launching the installed app. Configure your panels with **Set Up**. Installed candidates check for updates at startup. The control window and tray menu show download progress. When the download finishes, choose **Restart to apply** in either place, or keep playing and let the update apply on a later launch. An offline machine continues using its installed build. Keep custom XML and artwork backed up outside the install directory. The portable Actions download is also available for testing a specific revision.
+Open [Releases](https://github.com/SettWorx/star-citizen-mobiglass/releases), select the newest org prerelease, and download its Setup.exe. Close any portable copy before launching the installed app. Configure your panels with **Set Up**. Installed candidates check for updates at startup. The control window and tray menu show download progress. When the download finishes, choose **Restart to apply** in either place, or keep playing and let the update apply on a later launch. An offline machine continues using its installed build. Keep custom XML and artwork backed up outside the install directory. The portable Actions download is also available for testing a specific revision.
 
 For a first test, start the simulator with the game closed. Check the on-foot Environment page, board the Anvil Spartan, then switch to the Polaris. Check each MFD changes state and remembers its page when you return. Close the simulator before starting LIVE or PTU. Include the RC version, game build, vehicle class, expected reading and actual reading in a bug report. Review recordings for player information before sharing them publicly.
 
 ## Download the Windows build
 
-Open the repository's **Actions** tab, choose **Build → Run workflow**, and select `main` or the feature branch you want to test. When the run succeeds, download the `StarCitizenMobiGlass-win-x64` artifact. Extract the entire ZIP and run `StarCitizenMobiGlass.exe` with its adjacent folders in place. The artifact is self-contained and does not require installing the .NET runtime. Workflow artifacts are retained for 14 days.
+Open the repository's **Actions** tab, choose **Build → Run workflow**, and select `main` or the feature branch you want to test. When the run succeeds, download the `Azimuth-win-x64` artifact. Extract the entire ZIP and run `Azimuth.exe` with its adjacent folders in place. The artifact is self-contained and does not require installing the .NET runtime. Workflow artifacts are retained for 14 days.
 
 ## Run from source
 
@@ -58,7 +60,7 @@ Then, in the PowerShell window used to launch the app:
 
 ```powershell
 $env:SCMOBIGLAS_TELEMETRY_ADDRESS = "http://127.0.0.1:2943"
-.\StarCitizenMobiGlass.exe
+.\Azimuth.exe
 ```
 
 ## Panel templates
@@ -100,7 +102,7 @@ your installation is elsewhere or you are using a test log.
 
 ## FleetLink plugin
 
-The companion bundles the [shared FleetLink plugin](https://github.com/dembadger/star-citizen-fleetlink-plugin). It uses the companion’s existing local telemetry stream. The FleetLink card in the control window shows the forwarding status separately from the game connection and provides **Start sharing**, **Pause sharing** and **Settings…**.
+The companion bundles the [shared FleetLink plugin](https://github.com/SettWorx/star-citizen-fleetlink-plugin). It uses the companion’s existing local telemetry stream. The FleetLink card in the control window shows the forwarding status separately from the game connection and provides **Start sharing**, **Pause sharing** and **Settings…**.
 
 If your server offers fleet discovery, open **Settings… → Check for live fleets** to see operations available to your paired account. Enable **Notify me when fleets become available** for background discovery and desktop alerts. Discovery also works with the game closed and sharing paused.
 
@@ -112,4 +114,4 @@ To dedicate a local or browser MFD to the roster, select **Default → FleetView
 
 Sharing starts paused at every launch. The companion pairs separately from the standalone forwarder. KFSC accepts one active source per member, so a second app waits and retries when the first source releases the connection.
 
-The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. See the [KFSC handoff](https://github.com/dembadger/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md) for the planned fleet features and their test gates.
+The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. See the [KFSC handoff](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md) for the planned fleet features and their test gates.

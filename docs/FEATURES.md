@@ -37,6 +37,8 @@ KarmaFleet is the first org using the fleet integration. Keep org names and bran
 
 ## Display and WinWing MFD preset
 
+- Compare [mobiLink for the Moza AMPCD](https://github.com/jimbo0270/mobiLink) with our WinWing layout. Its 800 × 800 screen and 20 surrounding buttons make bezel labels, full-screen placement and operator-mode page switching especially relevant.
+
 - Support up to five independently enabled MFD slots. Any slot can use a dedicated display or float on a shared monitor.
 
 - Provide a built-in WinWing MFD preset for users who have those displays.
@@ -57,7 +59,7 @@ KarmaFleet is the first org using the fleet integration. Keep org names and bran
 
 - The main window has a FleetLink panel for forwarding status and Start/Pause controls. Pairing and independent plugin updates are available under **Settings…**.
 - FleetLink uses the companion’s existing read-only telemetry stream. Sharing starts paused and continues when the plugin settings window closes.
-- The companion and standalone forwarder use the same shared plugin. Fleet discovery, membership, orders, crew feeds, FleetView break-in and optional log ingestion are tracked in the [KFSC handoff](https://github.com/dembadger/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md).
+- The companion and standalone forwarder use the same shared plugin. Fleet discovery, membership, orders, crew feeds, FleetView break-in and optional log ingestion are tracked in the [KFSC handoff](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md).
 
 ## Interaction
 

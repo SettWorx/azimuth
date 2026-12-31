@@ -9,11 +9,16 @@ public partial class MfdSetupWindow : Window
     private readonly SlotEditor[] _slots;
     private readonly SlotEditor _fleetPanel;
     private readonly PanelControls _controls;
+    private readonly AppSettings _original;
+    private readonly bool _fleetOptionsAvailable;
 
-    public MfdSetupWindow(AppSettings settings, PanelControls controls)
+    public MfdSetupWindow(AppSettings settings, PanelControls controls, bool fleetOptionsAvailable = false)
     {
         InitializeComponent();
         _controls = controls;
+        _original = settings;
+        _fleetOptionsAvailable = fleetOptionsAvailable;
+        FleetPanelSettings.Visibility = fleetOptionsAvailable ? Visibility.Visible : Visibility.Collapsed;
         MinimiseOnClose.IsChecked = settings.MinimiseOnClose;
         MinimiseToTray.IsChecked = settings.MinimiseToTray;
         HungerLimit.Text = settings.Alerts.Hunger.ToString();
@@ -44,10 +49,11 @@ public partial class MfdSetupWindow : Window
     {
         try
         {
-            System.IO.Directory.CreateDirectory(LayoutCatalog.UserDirectory);
+            LayoutCatalog.ExportDefaultPack();
+            RefreshPacks_Click(sender, e);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(LayoutCatalog.UserDirectory) { UseShellExecute = true });
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or Win32Exception)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or Win32Exception or System.Xml.XmlException)
         {
             ErrorText.Text = ex.Message;
         }
@@ -81,13 +87,15 @@ public partial class MfdSetupWindow : Window
                 MinimiseOnClose = MinimiseOnClose.IsChecked == true,
                 MinimiseToTray = MinimiseToTray.IsChecked == true,
                 Alerts = new(hunger, thirst, oxygen),
-                FleetPanelPackId = _fleetPanel.Pack.Id,
-                FleetPanelTemplateId = _fleetPanel.Template.Id,
-                FleetPanelOnly = FleetBreakInEnabled.IsChecked == true && FleetPanelOnly.IsChecked == true,
-                FleetBreakInSlot = FleetBreakInEnabled.IsChecked == true ? FleetBreakInDisplay.SelectedIndex : null,
+                FleetPanelPackId = _fleetOptionsAvailable ? _fleetPanel.Pack.Id : _original.FleetPanelPackId,
+                FleetPanelTemplateId = _fleetOptionsAvailable ? _fleetPanel.Template.Id : _original.FleetPanelTemplateId,
+                FleetPanelOnly = _fleetOptionsAvailable ? FleetBreakInEnabled.IsChecked == true && FleetPanelOnly.IsChecked == true : _original.FleetPanelOnly,
+                FleetBreakInSlot = _fleetOptionsAvailable
+                    ? FleetBreakInEnabled.IsChecked == true ? FleetBreakInDisplay.SelectedIndex : null
+                    : _original.FleetBreakInSlot,
                 Slots = _slots.Select(slot => slot.Save()).ToArray()
             };
-            if (settings.FleetBreakInSlot is int index)
+            if (_fleetOptionsAvailable && settings.FleetBreakInSlot is int index)
             {
                 if (index < 0 || !settings.Slots[index].Enabled)
                     throw new ArgumentException("Choose an enabled MFD for the fleet panel.");

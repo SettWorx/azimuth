@@ -22,10 +22,10 @@ jobs:
       - name: Run synthetic telemetry integration harness
         run: dotnet run --project tests/TelemetryHarness/TelemetryHarness.csproj --configuration Release -- --self-test
       - name: Publish self-contained app
-        run: dotnet publish src/StarCitizenMobiGlass.App/StarCitizenMobiGlass.App.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/StarCitizenMobiGlass-win-x64
+        run: dotnet publish src/StarCitizenMobiGlass.App/StarCitizenMobiGlass.App.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/Azimuth-win-x64
       - uses: actions/upload-artifact@v4
         with:
-          name: StarCitizenMobiGlass-win-x64
-          path: artifacts/StarCitizenMobiGlass-win-x64/
+          name: Azimuth-win-x64
+          path: artifacts/Azimuth-win-x64/
           if-no-files-found: error
           retention-days: 14
