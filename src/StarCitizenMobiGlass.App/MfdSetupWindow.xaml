@@ -14,7 +14,8 @@
             <TextBlock Text="Control window" Margin="0,0,0,4"/>
             <WrapPanel Margin="0,0,0,10">
                 <CheckBox x:Name="MinimiseOnClose" Content="Minimise on close" Foreground="{StaticResource MainText}" Margin="0,0,18,0"/>
-                <CheckBox x:Name="MinimiseToTray" Content="Minimise to system tray" Foreground="{StaticResource MainText}"/>
+                <CheckBox x:Name="MinimiseToTray" Content="Minimise to system tray" Foreground="{StaticResource MainText}" Margin="0,0,18,0"/>
+                <CheckBox x:Name="StartWithWindowsBox" Content="Start with Windows" Foreground="{StaticResource MainText}"/>
             </WrapPanel>
             <TextBlock Text="Player alert thresholds (%)" Margin="0,0,0,4"/>
             <WrapPanel>

@@ -52,16 +52,7 @@ public partial class MainWindow : Window
             }
         };
         _displayTimer.Start();
-        Loaded += (_, _) =>
-        {
-            if (_controls != null) return;
-            StartLocalGameLog();
-            InitializeFleetLink();
-            _ = CheckForUpdateAsync(_cancellation.Token);
-            _controls = new PanelControls(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-            _controls.SetBindings(_settings.Slots);
-            _controls.PageRequested += HandlePanelControl;
-        };
+        Loaded += (_, _) => StartControls();
 
         _telemetry.StatusChanged += status =>
             Dispatcher.InvokeAsync(() =>
@@ -79,6 +70,24 @@ public partial class MainWindow : Window
         _recorder.Failed += error => Dispatcher.InvokeAsync(() => SetRecording(false, $"Capture interrupted: {error}"));
 
         _ = _telemetry.RunAsync(_cancellation.Token);
+    }
+
+    private void StartControls()
+    {
+        if (_controls != null) return;
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        StartLocalGameLog();
+        InitializeFleetLink();
+        _ = CheckForUpdateAsync(_cancellation.Token);
+        _controls = new PanelControls(handle);
+        _controls.SetBindings(_settings.Slots);
+        _controls.PageRequested += HandlePanelControl;
+    }
+
+    internal void StartInTray()
+    {
+        StartControls();
+        HideToTray();
     }
 
     private void StartLocalGameLog()
@@ -372,7 +381,11 @@ public partial class MainWindow : Window
             return;
         }
         if (!_settings.MinimiseToTray || _quitting) return;
+        HideToTray();
+    }
 
+    private void HideToTray()
+    {
         if (_trayIcon == null)
         {
             var menu = new Forms.ContextMenuStrip();
