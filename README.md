@@ -108,10 +108,10 @@ If your server offers fleet discovery, open **Settings… → Check for live fle
 
 To dedicate a local or browser MFD to the roster, select **Default → FleetView** for that slot and open **OPEN MFDs**. A browser using that slot can read the displayed fleet names. The full list is also available in FleetLink Settings.
 
-1. Open **Settings…**, enter your KFSC server address and choose **Find server**.
-2. On the site, open **Live → Connect your game** and generate a one-time pairing code. Enter it in the companion to pair this device.
-3. Choose **Start sharing** on the card, then check your game or simulator readings on the KFSC Live board. Closing Settings leaves forwarding active. Use **Pause sharing** to stop.
+1. Open **Settings…**, enter your FleetLink-compatible server address and choose **Find server**.
+2. Follow the pairing instructions shown by your service to generate a one-time code, then enter it in the app.
+3. Choose **Start sharing** on the card, then check your game or simulator readings on your service's live telemetry view. Closing Settings leaves forwarding active. Use **Pause sharing** to stop.
 
-Sharing starts paused at every launch. The companion pairs separately from the standalone forwarder. KFSC accepts one active source per member, so a second app waits and retries when the first source releases the connection.
+Azimuth and Blip pair separately. A service that permits one active device per member may ask the second app to wait while the first is sharing.
 
-The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. See the [KFSC handoff](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md) for the planned fleet features and their test gates.
+The plugin checks for newer compatible releases at launch and every four hours. Choose **Install plugin update** when prompted, then restart the companion to activate the download. The loader can fall back to the bundled version. Operators can implement a compatible service using the [FleetLink server contract](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/main/docs/SERVER-CONTRACT.md). FleetLink is optional for local MFDs.
