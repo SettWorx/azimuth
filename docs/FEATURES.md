@@ -6,7 +6,7 @@ A standalone, local Star Citizen companion display that recreates the feel and i
 
 MobiGlass supports solo play out of the box. Local telemetry, MFD setup, and normal cockpit use must work with FleetLink and Discord disabled, without an account or a fleet server. FleetLink and any future Discord features are optional.
 
-KarmaFleet is the first org using the fleet integration. Keep org names and branding, server addresses, and future Discord settings configurable so another org can deploy and rebrand the full stack.
+FleetLink services are operated independently. Keep service branding, endpoints and optional Discord settings configurable for each operator.
 
 ## Core modes
 
@@ -59,7 +59,7 @@ KarmaFleet is the first org using the fleet integration. Keep org names and bran
 
 - The main window has a FleetLink panel for forwarding status and Start/Pause controls. Pairing and independent plugin updates are available under **Settings…**.
 - FleetLink uses the companion’s existing read-only telemetry stream. Sharing starts paused and continues when the plugin settings window closes.
-- The companion and standalone forwarder use the same shared plugin. Fleet discovery, membership, orders, crew feeds, FleetView break-in and optional log ingestion are tracked in the [KFSC handoff](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/9286dacec484a7d8058f916464a97fb952225e03/docs/KFSC-HANDOFF.md).
+- The companion and standalone forwarder use the same shared plugin. Fleet discovery, membership, orders, crew feeds, FleetView break-in and optional log ingestion are tracked in the [FleetLink server contract](https://github.com/SettWorx/star-citizen-fleetlink-plugin/blob/main/docs/SERVER-CONTRACT.md).
 
 ## Interaction
 
