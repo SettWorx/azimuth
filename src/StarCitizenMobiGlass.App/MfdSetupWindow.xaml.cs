@@ -11,6 +11,7 @@ public partial class MfdSetupWindow : Window
     private readonly PanelControls _controls;
     private readonly AppSettings _original;
     private readonly bool _fleetOptionsAvailable;
+    private readonly bool _startedWithWindows;
 
     public MfdSetupWindow(AppSettings settings, PanelControls controls, bool fleetOptionsAvailable = false)
     {
@@ -21,6 +22,15 @@ public partial class MfdSetupWindow : Window
         FleetPanelSettings.Visibility = fleetOptionsAvailable ? Visibility.Visible : Visibility.Collapsed;
         MinimiseOnClose.IsChecked = settings.MinimiseOnClose;
         MinimiseToTray.IsChecked = settings.MinimiseToTray;
+        try
+        {
+            _startedWithWindows = StartWithWindows.IsEnabled();
+            StartWithWindowsBox.IsChecked = _startedWithWindows;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            StartWithWindowsBox.IsEnabled = false;
+        }
         HungerLimit.Text = settings.Alerts.Hunger.ToString();
         ThirstLimit.Text = settings.Alerts.Thirst.ToString();
         OxygenLimit.Text = settings.Alerts.Oxygen.ToString();
@@ -104,10 +114,13 @@ public partial class MfdSetupWindow : Window
             }
             settings.Resolve(DisplayDiscovery.GetDisplays());
             AppSettingsStore.Save(settings);
+            var startWithWindows = StartWithWindowsBox.IsChecked == true;
+            if (StartWithWindowsBox.IsEnabled && startWithWindows != _startedWithWindows)
+                StartWithWindows.Set(startWithWindows);
             SavedSettings = settings;
             DialogResult = true;
         }
-        catch (Exception ex) when (ex is ArgumentException or System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             ErrorText.Text = ex.Message;
         }

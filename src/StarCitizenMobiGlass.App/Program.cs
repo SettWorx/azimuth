@@ -12,8 +12,9 @@ internal static class Program
         using var instance = new Mutex(initiallyOwned: true, @"Local\SettWorx.Azimuth", out var firstInstance);
         if (!firstInstance)
         {
-            System.Windows.MessageBox.Show("Azimuth is already running. If the window is hidden, open it from the system tray.",
-                "Azimuth");
+            if (!StartWithWindows.IsBackground(Environment.GetCommandLineArgs()))
+                System.Windows.MessageBox.Show("Azimuth is already running. If the window is hidden, open it from the system tray.",
+                    "Azimuth");
             return;
         }
 
